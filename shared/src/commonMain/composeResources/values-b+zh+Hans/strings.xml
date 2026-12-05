@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_title">习惯</string>
+    <string name="loading">正在加载习惯</string>
+    <string name="empty_habits">还没有习惯</string>
+    <string name="offline_error">模拟服务已离线</string>
+    <string name="retry">重试</string>
+    <string name="add_habit">添加习惯</string>
+    <string name="save">保存</string>
+    <string name="settings">设置</string>
+    <string name="back">返回</string>
+    <string name="name_label">名称</string>
+    <string name="cadence">频率</string>
+    <string name="pledge">承诺（最小单位）</string>
+    <string name="fee">费用</string>
+    <string name="converted">换算</string>
+    <string name="language">语言</string>
+    <string name="theme">深色主题</string>
+    <string name="offline_switch">模拟离线</string>
+    <string name="platform_label">平台</string>
+    <string name="unlock">解锁</string>
+    <string name="check_in">打卡</string>
+    <string name="history">打卡记录</string>
+    <string name="daily">每天</string>
+    <string name="weekly">每周</string>
+    <string name="weekdays">工作日</string>
+    <string name="sample_reminder">示例提醒</string>
+    <string name="no_rate">没有这个货币对的模拟汇率</string>
+</resources>

@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_title">Навике</string>
+    <string name="loading">Учитавање навика</string>
+    <string name="empty_habits">Још нема навика</string>
+    <string name="offline_error">Лажни сервис је ван мреже</string>
+    <string name="retry">Покушај поново</string>
+    <string name="add_habit">Додај навику</string>
+    <string name="save">Сачувај</string>
+    <string name="settings">Подешавања</string>
+    <string name="back">Назад</string>
+    <string name="name_label">Име</string>
+    <string name="cadence">Ритам</string>
+    <string name="pledge">Залог у ситним јединицама</string>
+    <string name="fee">Накнада</string>
+    <string name="converted">Прерачунато</string>
+    <string name="language">Језик</string>
+    <string name="theme">Тамна тема</string>
+    <string name="offline_switch">Лажно ван мреже</string>
+    <string name="platform_label">Платформа</string>
+    <string name="unlock">Откључај</string>
+    <string name="check_in">Пријава</string>
+    <string name="history">Историја</string>
+    <string name="daily">дневно</string>
+    <string name="weekly">недељно</string>
+    <string name="weekdays">радним данима</string>
+    <string name="sample_reminder">Пример подсетника</string>
+    <string name="no_rate">Нема лажног курса за тај пар</string>
+</resources>

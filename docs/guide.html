@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Habit Tracker — build guide</title>
+  <style>
+    :root {
+      --ink: #1c1915;
+      --muted: #5c564e;
+      --line: #e4ddd2;
+      --paper: #faf7f2;
+      --card: #fff;
+      --accent: #0f6e56;
+      --accent-soft: #e7f4ef;
+      --warn: #8a4b08;
+      --warn-soft: #fff4e5;
+      --code: #2a241c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 17px/1.55 "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    header {
+      background: #16382e;
+      color: #f4f1ea;
+      padding: 2.5rem 1.5rem 2rem;
+    }
+    header, main { max-width: 46rem; margin: 0 auto; }
+    header { max-width: none; }
+    header .wrap { max-width: 46rem; margin: 0 auto; }
+    h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 0.4rem; font-weight: 650; }
+    header p { margin: 0; color: #d5e6df; }
+    nav {
+      max-width: 46rem;
+      margin: 0 auto;
+      padding: 1rem 1.5rem 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem 0.9rem;
+    }
+    nav a { color: var(--accent); text-decoration: none; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 0.85rem; }
+    nav a:hover { text-decoration: underline; }
+    main { padding: 0.5rem 1.5rem 4rem; }
+    h2 { font-size: 1.45rem; margin: 2.2rem 0 0.6rem; }
+    h3 { font-size: 1.1rem; margin: 1.4rem 0 0.4rem; }
+    p { margin: 0.55rem 0; }
+    ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+    ol.steps > li {
+      counter-increment: step;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 1rem 1rem 1rem 4.2rem;
+      margin: 0.75rem 0;
+      position: relative;
+    }
+    ol.steps > li::before {
+      content: counter(step);
+      position: absolute;
+      left: 0.9rem;
+      top: 1rem;
+      width: 1.8rem;
+      height: 1.8rem;
+      border-radius: 50%;
+      background: var(--accent);
+      color: white;
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 0.9rem;
+      line-height: 1.8rem;
+      text-align: center;
+    }
+    code, pre {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 0.86rem;
+    }
+    code { background: #efeae2; padding: 0.1em 0.35em; border-radius: 4px; }
+    pre {
+      background: var(--code);
+      color: #f6f1e8;
+      padding: 0.9rem 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      line-height: 1.45;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; margin: 0.8rem 0; }
+    th, td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 0.78rem; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); }
+    .note, .warn {
+      border-radius: 8px;
+      padding: 0.75rem 0.9rem;
+      margin: 0.8rem 0;
+    }
+    .note { background: var(--accent-soft); }
+    .warn { background: var(--warn-soft); color: var(--warn); }
+    ul { margin: 0.4rem 0; padding-left: 1.2rem; }
+    footer { color: var(--muted); font-size: 0.9rem; margin-top: 2rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Habit Tracker build guide</h1>
+      <p>Kotlin Multiplatform app for Android, iOS, desktop, and web. Shared Compose UI, a mock network, and a local database. All data is fake.</p>
+    </div>
+  </header>
+  <nav>
+    <a href="#setup">Setup</a>
+    <a href="#build">Build and run</a>
+    <a href="#tests">Tests</a>
+    <a href="#layout">Modules</a>
+    <a href="#steps">How it was built</a>
+    <a href="#architecture">Architecture</a>
+    <a href="#limits">Limits</a>
+  </nav>
+  <main>
+    <h2 id="setup">1. Machine setup</h2>
+    <p>You need JDK 17 or newer, the Android SDK for the Android app, and a Mac with Xcode if you build or run iOS. iOS simulators and iOS builds do not work on Windows or Linux.</p>
+
+    <h3>JAVA_HOME</h3>
+    <p>Point <code>JAVA_HOME</code> at a JDK 17+ install before any Gradle command. On this Mac with Homebrew OpenJDK 17:</p>
+    <pre>export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
+java -version</pre>
+    <p>Gradle 9.9.3 is downloaded by the wrapper. You do not install Gradle yourself.</p>
+
+    <h3>ANDROID_HOME</h3>
+    <p>Install Android Studio or the command-line SDK, then either export the SDK path or write <code>local.properties</code> in the project root. That file is gitignored.</p>
+    <pre>export ANDROID_HOME="$HOME/Library/Android/sdk"
+echo "sdk.dir=$ANDROID_HOME" &gt; local.properties</pre>
+    <p>If <code>sdk.dir</code> is missing, <code>:androidApp:assembleDebug</code> fails before it compiles Kotlin. <code>minSdk</code> is 24, <code>compileSdk</code> and <code>targetSdk</code> are 37.</p>
+
+    <h3>Xcode</h3>
+    <p>Install Xcode from the App Store, open it once so it finishes the extra components, then install the command-line tools if <code>xcode-select -p</code> is empty. Pick an iOS simulator in Xcode before the first iOS test. Kotlin/Native for 2.4.21 downloads into <code>~/.konan</code> on the first iOS compile.</p>
+    <div class="warn">Without a Mac and Xcode, skip every <code>ios</code> task and the <code>iosApp</code> project. Android, desktop, and web still build.</div>
+
+    <h2 id="build">2. Build and run</h2>
+    <p>From the project root (<code>Habit Tracker</code>), the wrapper is <code>./gradlew</code>.</p>
+    <table>
+      <thead><tr><th>Target</th><th>Command</th></tr></thead>
+      <tbody>
+        <tr><td>Android debug APK</td><td><code>./gradlew :androidApp:assembleDebug</code></td></tr>
+        <tr><td>Desktop, hot reload</td><td><code>./gradlew :desktopApp:hotRun --auto</code></td></tr>
+        <tr><td>Desktop, one shot</td><td><code>./gradlew :desktopApp:run</code></td></tr>
+        <tr><td>Web, Wasm</td><td><code>./gradlew :webApp:wasmJsBrowserDevelopmentRun</code></td></tr>
+        <tr><td>Web, JavaScript</td><td><code>./gradlew :webApp:jsBrowserDevelopmentRun</code></td></tr>
+        <tr><td>iOS framework only</td><td><code>./gradlew :shared:linkDebugFrameworkIosSimulatorArm64</code></td></tr>
+        <tr><td>Fees library to Maven local</td><td><code>./gradlew :fees:publishToMavenLocal</code></td></tr>
+      </tbody>
+    </table>
+    <p>The Android APK lands under <code>androidApp/build/outputs/apk/debug/</code>. Install it on an emulator or device from Android Studio, or with <code>adb install</code>. Desktop opens a window and remembers size and position. Closing with an unsaved habit edit asks in a dialog first.</p>
+
+    <h3>iOS from Xcode</h3>
+    <ol>
+      <li>Open <code>iosApp/iosApp.xcodeproj</code>.</li>
+      <li>Select the <code>iosApp</code> scheme and an iPhone simulator.</li>
+      <li>Press Run. The Gradle build phase runs <code>./gradlew :shared:embedAndSignAppleFrameworkForXcode</code>, which compiles <code>shared</code> and copies the framework into the app.</li>
+    </ol>
+    <p>After you change <code>commonMain</code>, run the app again from Xcode, or rebuild the framework with the link task above, so the simulator picks up the new Kotlin. The Swift files in <code>iosApp</code> are only the tab shell and the call into <code>MainViewController()</code>.</p>
+    <div class="warn"><code>CADisableMinimumFrameDurationOnPhone</code> is set in <code>iosApp/iosApp/Info.plist</code>. Compose on iPhone crashes at launch if that key is missing, because UIKit otherwise caps the frame rate and Compose’s display link assumes it is disabled.</div>
+    <p>The iOS target links SQLite with <code>-lsqlite3</code> in the Kotlin framework and in the Xcode target’s <code>OTHER_LDFLAGS</code>. That is the SQLDelight dynamic-linking flag. The framework itself stays static.</p>
+
+    <h2 id="tests">3. Tests</h2>
+    <pre>./gradlew :fees:jvmTest :shared:jvmTest
+./gradlew :shared:iosSimulatorArm64Test :fees:iosSimulatorArm64Test</pre>
+    <p>JVM tests cover money rounding, the repository (offline write, retry, refresh), SQLDelight queries on an in-memory driver, the state holder (content, empty, error), locale formatting, and the SHA-256 vector for <code>abc</code>. The same shared and fees tests run on the iOS simulator. Web tests skip SQLDelight because that target has no driver.</p>
+    <p>Desktop locale checks call <code>Locale.setDefault</code>. Android host tests use a small <code>LocaleTestRule</code>. iOS tests set <code>localeTagForTests</code> before formatting, which is the same hook a launch argument <code>locale=</code> would use.</p>
+
+    <h2 id="layout">4. Modules</h2>
+    <table>
+      <thead><tr><th>Module</th><th>Role</th></tr></thead>
+      <tbody>
+        <tr><td><code>shared</code></td><td>Models, mock API, SQLDelight, repository, Koin, Compose screens, ViewModel. App modules do not duplicate this.</td></tr>
+        <tr><td><code>fees</code></td><td>Pure Kotlin library: <code>Money</code>, <code>Currency</code>, tiered fees, mock FX rates. Published as <code>com.example.habittracker:fees:1.0.0</code>. The app depends on the project so a clean checkout builds without a prior publish.</td></tr>
+        <tr><td><code>androidApp</code></td><td><code>MainActivity</code> starts Koin and calls <code>App()</code>.</td></tr>
+        <tr><td><code>desktopApp</code></td><td><code>application { Window(...) }</code> calls <code>App()</code>.</td></tr>
+        <tr><td><code>webApp</code></td><td><code>ComposeViewport</code> calls <code>App()</code>.</td></tr>
+        <tr><td><code>iosApp</code></td><td>Xcode project. SwiftUI hosts a UIKit tab whose content is <code>ComposeUIViewController</code>.</td></tr>
+      </tbody>
+    </table>
+    <p>Versions are pinned in <code>gradle/libs.versions.toml</code>: Kotlin 2.4.21, Compose Multiplatform 1.13.0, Ktor 3.6.2, SQLDelight 2.4.1, Koin 4.2.2, kotlinx-serialization 1.13.0, coroutines 1.11.0.</p>
+
+    <h2 id="steps">5. How the project was put together</h2>
+    <ol class="steps">
+      <li>
+        <strong>Wizard project.</strong>
+        Generated with the Kotlin Multiplatform wizard (Gradle Kotlin DSL) for Android, iOS, desktop, and web, with Share UI on. That created <code>androidApp</code>, <code>desktopApp</code>, <code>iosApp</code>, <code>webApp</code>, and <code>shared</code>, plus <code>expect</code>/<code>actual</code> platform files and Compose entry points.
+      </li>
+      <li>
+        <strong>Version catalog.</strong>
+        Added datetime, serialization, Ktor (core, mock, OkHttp, Darwin, JS), SQLDelight, Koin, Material 3 adaptive, window size class, and Android biometric. Plugins for serialization and SQLDelight are applied from the root build.
+      </li>
+      <li>
+        <strong>Fees library.</strong>
+        <code>fees</code> is a second KMP module with explicit API and <code>maven-publish</code>. Money is a <code>Long</code> of minor units, never <code>Double</code>. <code>FeeCalculator</code> uses tiered rates. <code>RateTable</code> has eight hardcoded pairs and <code>convert()</code> rounds half-even. Tests cover a tie to even, a tie to odd, zero, negatives, unknown pairs, and same-currency identity.
+      </li>
+      <li>
+        <strong>Habit model and mock API.</strong>
+        <code>Habit</code> is a kotlinx.serialization type. <code>MockHabitRepository</code> uses Ktor <code>MockEngine</code>: a short delay, JSON fixtures for fetch and send, HTTP 503 when <code>MockNetwork.offline</code> is on, and no real server. The repository inserts into the local database before the mock send returns. Retry walks an outbox with backoff.
+      </li>
+      <li>
+        <strong>SQLDelight.</strong>
+        Schema <code>Habit.sq</code> in <code>commonMain</code> defines habit, check-in, and outbox tables. Android uses <code>AndroidSqliteDriver</code>, iOS <code>NativeSqliteDriver</code> (<code>habits.db</code>), desktop a JDBC file at <code>~/.habittracker/habits.db</code>. Web uses an in-memory cache because the SQL.js worker driver needs a webpack setup this sample does not ship. Drivers are provided by Koin platform modules. The UI observes a <code>Flow</code> from the cache.
+      </li>
+      <li>
+        <strong>Platform surface.</strong>
+        <code>commonMain</code> declares <code>platformName()</code>, <code>platformInfo()</code>, high-contrast, locale, signing, the SQLite test driver, and scrollbars. Each target implements those in the same package. HTTP engines are real where they exist (OkHttp, Darwin, JS) and are only used to name the engine; habit traffic stays on <code>MockEngine</code>.
+      </li>
+      <li>
+        <strong>Koin.</strong>
+        <code>commonModule</code> wires the mock client, API, repository, <code>HabitViewModel</code>, and <code>HabitSdk</code>. <code>startAndroidKoin</code>, <code>startDesktopKoin</code>, <code>startIosKoin</code>, and <code>startWebKoin</code> add the driver, engine, key store, and biometric gate.
+      </li>
+      <li>
+        <strong>Compose UI.</strong>
+        List, add form, settings, and detail live in <code>commonMain</code>. Wide windows use a list-detail layout; compact windows use one pane. Strings and the logo are in <code>composeResources</code>, including German, Arabic, simplified Chinese, and Serbian Cyrillic. Language and dark theme switch without a process restart. One logo is forced to stay left-to-right when the rest of the layout mirrors.
+      </li>
+      <li>
+        <strong>Entry points.</strong>
+        Android <code>MainActivity</code>, desktop <code>Window</code>, web <code>ComposeViewport</code>, and iOS <code>MainViewController()</code> each start Koin and call the shared <code>App()</code>. iOS wraps that controller in a SwiftUI view inside a UIKit tab bar.
+      </li>
+      <li>
+        <strong>Tests.</strong>
+        <code>commonTest</code> uses kotlin.test. JVM and iOS simulator both run the repository, SQL, state-holder, format, and money tests.
+      </li>
+    </ol>
+
+    <h2 id="architecture">6. Notes that affect how you change it</h2>
+    <h3>Sharing level</h3>
+    <p>Kotlin Multiplatform docs describe four levels: an isolated shared module nobody calls yet, shared logic with native UI, shared logic and shared UI, and a gradual migration of an existing app. This project is shared logic and shared UI. Every target shows the same habit screens, so the Compose tree lives in <code>shared</code> and each app module is only an entry point. The Android module does not keep a second copy of the repository or the screens.</p>
+    <h3>Why expect/actual stays small</h3>
+    <p>Anything in <code>commonMain</code> must exist on every target. A new platform API is an <code>expect</code> in <code>commonMain</code> and an <code>actual</code> in the same package on each source set. Preferences, the database, and biometrics are interfaces with platform implementations registered in Koin, which keeps the expect list to names, locale, signing, and scrollbars.</p>
+    <h3>Modifier order</h3>
+    <p>Habit rows chain <code>fillMaxWidth</code>, then <code>background</code>, then <code>clickable</code>, then <code>padding</code>. Background before padding paints the full row. Clickable before padding makes the inset part of the hit target. The other order leaves a dead margin and a background that stops short of the text.</p>
+    <h3>Stable Compose 1.13 APIs</h3>
+    <p>iOS embeds Compose with <code>ComposeUIViewController</code> (stable). Web embeds it with <code>ComposeViewport</code> (stable). <code>preloadFont</code>, <code>preloadImageBitmap</code>, and <code>preloadImageVector</code> are stable and are not called here. The web <code>main</code> still opts into <code>ExperimentalComposeUiApi</code>.</p>
+    <h3>Lifecycle</h3>
+    <p><code>lifecycle-runtime-compose</code> in <code>commonMain</code> refreshes habits on resume. The same states map like this:</p>
+    <table>
+      <thead><tr><th>State</th><th>Android</th><th>iOS</th><th>Desktop</th><th>Web</th></tr></thead>
+      <tbody>
+        <tr><td>Create</td><td>create</td><td>viewDidLoad</td><td>window opens</td><td>page load</td></tr>
+        <tr><td>Start / resume</td><td>start, resume</td><td>appear</td><td>focus</td><td>visible</td></tr>
+        <tr><td>Pause / stop</td><td>pause, stop</td><td>disappear</td><td>unfocus</td><td>hidden</td></tr>
+        <tr><td>Destroy</td><td>destroy</td><td>deinit</td><td>window closes</td><td>unload</td></tr>
+      </tbody>
+    </table>
+    <h3>Android-only types</h3>
+    <p><code>Context</code>, <code>LocalContext</code>, <code>LocalConfiguration</code>, <code>FragmentActivity</code>, <code>BiometricPrompt</code>, and Android Keystore stay in <code>androidMain</code>. No shared screen needed a <code>ComposeView</code> fallback.</p>
+    <h3>iOS Compose 1.7 notes</h3>
+    <p>Keyboard type uses <code>KeyboardOptions</code>. <code>PlatformImeOptions</code> for UIKit keyboard traits is not set. UIKit views under Compose still wait about 150&nbsp;ms before a touch counts as a scroll. High contrast reads <code>UIAccessibilityDarkerSystemColorsEnabled</code>. Swift does not collect a Kotlin <code>Flow</code>. Compose cancels its coroutines when the <code>UIViewController</code> is disposed, so SKIE is not on the classpath. A native SwiftUI screen that collected a flow would need SKIE or KMP-NativeCoroutines.</p>
+    <h3>Background sync</h3>
+    <p>Pending habits retry in process with backoff. This sample does not use the KMP WorkManager library. If you add it, treat the scheduled time as the earliest start, not the exact minute the work will run.</p>
+    <h3>Money</h3>
+    <p>Amounts are integer minor units. Fees and FX live in <code>fees</code> with no platform imports. Rates are a sandbox table (USD, EUR, GBP, INR, JPY), not a bank feed. Every currency is treated as two decimal places, including JPY.</p>
+
+    <h2 id="limits">7. What this sample does not do</h2>
+    <ul>
+      <li>No real server, accounts, health data, or payment rails.</li>
+      <li>The database is not SQLCipher-encrypted. Android Keystore and the iOS Keychain hold a key; the iOS read path keeps that key in memory for the process because <code>CFTypeRef</code> does not bridge to <code>NSData</code> here.</li>
+      <li>Check-in history on the detail screen is a placeholder. Check-ins are written; the list does not collect them yet.</li>
+      <li>No patient vitals, WebSocket stream, audit log of patients, event-sourced ledger, vector clocks, XCFramework publishing pipeline, Detekt, Kover, or binary-compatibility validator.</li>
+    </ul>
+    <footer>Open this file in a browser. Commands assume the repo root and a JDK already on <code>JAVA_HOME</code>.</footer>
+  </main>
+</body>
+</html>

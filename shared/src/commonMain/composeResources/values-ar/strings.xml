@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_title">العادات</string>
+    <string name="loading">جار تحميل العادات</string>
+    <string name="empty_habits">لا توجد عادات بعد</string>
+    <string name="offline_error">الخدمة التجريبية غير متصلة</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="add_habit">إضافة عادة</string>
+    <string name="save">حفظ</string>
+    <string name="settings">الإعدادات</string>
+    <string name="back">رجوع</string>
+    <string name="name_label">الاسم</string>
+    <string name="cadence">التكرار</string>
+    <string name="pledge">التعهد بالوحدات الصغيرة</string>
+    <string name="fee">الرسوم</string>
+    <string name="converted">بعد التحويل</string>
+    <string name="language">اللغة</string>
+    <string name="theme">السمة الداكنة</string>
+    <string name="offline_switch">وضع عدم الاتصال</string>
+    <string name="platform_label">المنصة</string>
+    <string name="unlock">فتح</string>
+    <string name="check_in">تسجيل</string>
+    <string name="history">السجل</string>
+    <string name="daily">يومي</string>
+    <string name="weekly">أسبوعي</string>
+    <string name="weekdays">أيام الأسبوع</string>
+    <string name="sample_reminder">تذكير تجريبي</string>
+    <string name="no_rate">لا يوجد سعر تجريبي لهذا الزوج</string>
+</resources>

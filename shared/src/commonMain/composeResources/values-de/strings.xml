@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_title">Gewohnheiten</string>
+    <string name="loading">Gewohnheiten werden geladen</string>
+    <string name="empty_habits">Noch keine Gewohnheiten</string>
+    <string name="offline_error">Der Mock-Dienst ist offline</string>
+    <string name="retry">Erneut versuchen</string>
+    <string name="add_habit">Gewohnheit hinzufügen</string>
+    <string name="save">Speichern</string>
+    <string name="settings">Einstellungen</string>
+    <string name="back">Zurück</string>
+    <string name="name_label">Name</string>
+    <string name="cadence">Rhythmus</string>
+    <string name="pledge">Einsatz in Untereinheiten</string>
+    <string name="fee">Gebühr</string>
+    <string name="converted">Umgerechnet</string>
+    <string name="language">Sprache</string>
+    <string name="theme">Dunkles Thema</string>
+    <string name="offline_switch">Mock offline</string>
+    <string name="platform_label">Plattform</string>
+    <string name="unlock">Entsperren</string>
+    <string name="check_in">Erledigt</string>
+    <string name="history">Verlauf</string>
+    <string name="daily">täglich</string>
+    <string name="weekly">wöchentlich</string>
+    <string name="weekdays">wochentags</string>
+    <string name="sample_reminder">Beispiel-Erinnerung</string>
+    <string name="no_rate">Kein Mock-Kurs für dieses Paar</string>
+</resources>

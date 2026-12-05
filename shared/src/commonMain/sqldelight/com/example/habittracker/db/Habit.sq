@@ -1,0 +1,65 @@
+CREATE TABLE habit (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    cadence TEXT NOT NULL,
+    reminderEpochMillis INTEGER,
+    pledgeMinor INTEGER NOT NULL,
+    currencyCode TEXT NOT NULL,
+    synced INTEGER NOT NULL
+);
+
+CREATE TABLE checkIn (
+    id TEXT NOT NULL PRIMARY KEY,
+    habitId TEXT NOT NULL,
+    epochDay INTEGER NOT NULL
+);
+
+CREATE TABLE outbox (
+    id TEXT NOT NULL PRIMARY KEY,
+    habitId TEXT NOT NULL,
+    attempts INTEGER NOT NULL
+);
+
+selectAll:
+SELECT id, name, cadence, reminderEpochMillis, pledgeMinor, currencyCode, synced
+FROM habit
+ORDER BY name;
+
+selectPending:
+SELECT id, name, cadence, reminderEpochMillis, pledgeMinor, currencyCode, synced
+FROM habit
+WHERE synced = 0;
+
+insertHabit:
+INSERT OR REPLACE INTO habit(id, name, cadence, reminderEpochMillis, pledgeMinor, currencyCode, synced)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+markSynced:
+UPDATE habit SET synced = 1 WHERE id = ?;
+
+deleteAllHabits:
+DELETE FROM habit;
+
+selectCheckIns:
+SELECT id, habitId, epochDay FROM checkIn WHERE habitId = ? ORDER BY epochDay DESC;
+
+insertCheckIn:
+INSERT INTO checkIn(id, habitId, epochDay) VALUES (?, ?, ?);
+
+insertOutbox:
+INSERT OR REPLACE INTO outbox(id, habitId, attempts) VALUES (?, ?, ?);
+
+deleteOutbox:
+DELETE FROM outbox WHERE habitId = ?;
+
+selectOutbox:
+SELECT id, habitId, attempts FROM outbox;
+
+bumpAttempt:
+UPDATE outbox SET attempts = attempts + 1 WHERE habitId = ?;
+
+deleteAllCheckIns:
+DELETE FROM checkIn;
+
+deleteAllOutbox:
+DELETE FROM outbox;

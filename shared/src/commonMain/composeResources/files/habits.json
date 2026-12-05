@@ -1,0 +1,4 @@
+[
+  {"id":"h1","name":"Drink water","cadence":"daily","reminderEpochMillis":1773450300000,"pledgeMinor":150,"currencyCode":"USD","synced":true},
+  {"id":"h2","name":"Walk","cadence":"weekly","reminderEpochMillis":null,"pledgeMinor":0,"currencyCode":"EUR","synced":true}
+]
