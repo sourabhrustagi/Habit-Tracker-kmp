@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.example.habittracker.di.startDesktopKoin
-import com.example.habittracker.ui.EditSession
 import java.util.prefs.Preferences
 
 fun main() {
@@ -35,6 +34,7 @@ fun main() {
             },
         )
         var confirmClose by remember { mutableStateOf(false) }
+        var unsaved by remember { mutableStateOf(false) }
         fun saveAndExit() {
             preferences.putDouble("width", state.size.width.value.toDouble())
             preferences.putDouble("height", state.size.height.value.toDouble())
@@ -47,19 +47,18 @@ fun main() {
         }
         Window(
             onCloseRequest = {
-                if (EditSession.unsaved) confirmClose = true else saveAndExit()
+                if (unsaved) confirmClose = true else saveAndExit()
             },
             state = state,
             title = "Habit Tracker",
         ) {
-            App()
+            App(onUnsavedChange = { unsaved = it })
         }
         if (confirmClose) {
             DialogWindow(onCloseRequest = { confirmClose = false }, title = "Discard unsaved habit?") {
                 Row {
                     Button(onClick = { confirmClose = false }) { Text("Keep editing") }
                     Button(onClick = {
-                        EditSession.unsaved = false
                         saveAndExit()
                     }) { Text("Discard") }
                 }

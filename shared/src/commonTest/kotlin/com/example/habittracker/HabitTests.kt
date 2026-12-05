@@ -1,5 +1,6 @@
 package com.example.habittracker
 
+import androidx.navigation3.runtime.NavKey
 import app.cash.sqldelight.db.SqlDriver
 import com.example.habittracker.data.DefaultHabitRepository
 import com.example.habittracker.data.HabitApi
@@ -11,20 +12,29 @@ import com.example.habittracker.db.HabitDatabase
 import com.example.habittracker.model.CheckIn
 import com.example.habittracker.model.Habit
 import com.example.habittracker.ui.HabitListState
-import com.example.habittracker.ui.HabitStateHolder
+import com.example.habittracker.ui.HabitViewModel
+import com.example.habittracker.ui.Route
+import com.example.habittracker.ui.open
 import com.example.habittracker.ui.formatMoney
 import com.example.habittracker.ui.formatReminder
 import com.example.habittracker.ui.layoutDirectionFor
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 
 expect fun sqliteTestDriver(): SqlDriver?
 
@@ -124,40 +134,71 @@ class RefreshKeepsLocalRowsTest {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class StateHolderTest {
-    @Test
-    fun contentEmptyAndError() = runTest {
-        val fake = FakeRepository()
-        val holder = HabitStateHolder(fake, this)
-        fake.habits += Habit("1", "Read", "daily", null, 0, "USD", synced = true)
-        holder.refresh()
-        advanceUntilIdle()
-        assertIs<HabitListState.Content>(holder.state.value)
+class HabitViewModelTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val fake = FakeRepository()
+    private val read = Habit("1", "Read", "daily", null, 0, "USD", synced = true)
 
-        fake.habits.clear()
-        holder.refresh()
-        advanceUntilIdle()
-        assertIs<HabitListState.Empty>(holder.state.value)
+    @BeforeTest
+    fun useTestMain() = Dispatchers.setMain(dispatcher)
 
-        fake.fail = true
-        holder.refresh()
-        advanceUntilIdle()
-        assertIs<HabitListState.Error>(holder.state.value)
-        holder.dispose()
+    @AfterTest
+    fun restoreMain() = Dispatchers.resetMain()
+
+    // state only runs while something collects it, as the screen does.
+    private fun TestScope.viewModel() = HabitViewModel(fake).also { vm ->
+        backgroundScope.launch { vm.state.collect {} }
     }
 
     @Test
-    fun failedRefreshStillShowsCachedHabits() = runTest {
-        val fake = FakeRepository()
-        val holder = HabitStateHolder(fake, this)
-        fake.habits += Habit("1", "Read", "daily", null, 0, "USD", synced = true)
-        holder.refresh()
-        advanceUntilIdle()
+    fun contentEmptyAndError() = runTest(dispatcher) {
+        fake.habits += read
+        val vm = viewModel()
+        assertIs<HabitListState.Content>(vm.state.value.habits)
+
+        fake.habits.clear()
+        vm.refresh()
+        assertIs<HabitListState.Empty>(vm.state.value.habits)
+
         fake.fail = true
-        holder.refresh()
-        advanceUntilIdle()
-        assertIs<HabitListState.Content>(holder.state.value)
-        holder.dispose()
+        vm.refresh()
+        assertIs<HabitListState.Error>(vm.state.value.habits)
+    }
+
+    @Test
+    fun failedRefreshStillShowsCachedHabits() = runTest(dispatcher) {
+        fake.habits += read
+        val vm = viewModel()
+        fake.fail = true
+        vm.refresh()
+        assertIs<HabitListState.Content>(vm.state.value.habits)
+    }
+
+    @Test
+    fun cachedHabitsShowWhileTheDownloadIsRunning() = runTest(dispatcher) {
+        fake.flow.value = listOf(read)
+        fake.gate = CompletableDeferred()
+        val vm = viewModel()
+        assertIs<HabitListState.Content>(vm.state.value.habits)
+    }
+
+    @Test
+    fun theOfflineSwitchIsPartOfTheState() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.setOffline(true)
+        assertTrue(vm.state.value.offline)
+    }
+}
+
+class RoutesTest {
+    @Test
+    fun theListStaysUnderAtMostOneScreen() {
+        val stack = mutableListOf<NavKey>(Route.Habits)
+        stack.open(Route.Add)
+        stack.open(Route.Detail("1"))
+        assertEquals(listOf<NavKey>(Route.Habits, Route.Detail("1")), stack)
+        stack.open(Route.Habits)
+        assertEquals(listOf<NavKey>(Route.Habits), stack)
     }
 }
 
@@ -195,11 +236,13 @@ class FormatTest {
 private class FakeRepository : HabitRepository {
     val habits = mutableListOf<Habit>()
     var fail = false
-    private val flow = MutableStateFlow<List<Habit>>(emptyList())
+    val flow = MutableStateFlow<List<Habit>>(emptyList())
+    var gate: CompletableDeferred<Unit>? = null
 
     override fun observe() = flow
     override fun observeCheckIns(habitId: String) = MutableStateFlow<List<CheckIn>>(emptyList())
     override suspend fun refresh() {
+        gate?.await()
         if (fail) throw IllegalStateException("offline")
         flow.value = habits.toList()
     }

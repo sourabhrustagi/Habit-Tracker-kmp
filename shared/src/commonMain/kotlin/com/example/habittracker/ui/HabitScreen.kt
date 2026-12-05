@@ -36,10 +36,12 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +56,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
 import com.example.habittracker.fees.Currency
 import com.example.habittracker.fees.FeeCalculator
 import com.example.habittracker.fees.Money
@@ -91,8 +96,6 @@ import habittracker.shared.generated.resources.weekly
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-
-private enum class Pane { List, Add, Settings, Detail }
 
 private val currencies = listOf("USD", "EUR", "GBP", "INR", "JPY")
 
@@ -138,15 +141,18 @@ fun HabitScreen(
     onAdd: (String, String, Long?, Long, String) -> Unit,
     onCheckIn: (String) -> Unit,
     onUnlock: suspend () -> Boolean,
+    onUnsavedChange: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var unlocked by remember { mutableStateOf(false) }
-    var pane by rememberSaveable { mutableStateOf(Pane.List) }
-    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val backStack = rememberNavBackStack(routeConfiguration, Route.Habits)
     var name by rememberSaveable { mutableStateOf("") }
     var cadence by rememberSaveable { mutableStateOf("daily") }
     var pledgeText by rememberSaveable { mutableStateOf("150") }
     var currency by rememberSaveable { mutableStateOf("USD") }
+    // Derived from the draft and reported upwards, for hosts that warn before closing.
+    val unsaved = name.isNotBlank()
+    LaunchedEffect(unsaved) { onUnsavedChange(unsaved) }
     val direction = if (layoutDirectionFor(language) == "rtl") LayoutDirection.Rtl else LayoutDirection.Ltr
     val base = if (dark) darkColorScheme() else lightColorScheme()
     val colors = if (isHighContrastEnabled()) {
@@ -177,24 +183,54 @@ fun HabitScreen(
                 val windowSize = WindowSizeClass.calculateFromSize(DpSize(maxWidth, maxHeight))
                 val wide = windowSize.widthSizeClass != WindowWidthSizeClass.Compact
                 currentWindowAdaptiveInfoV2()
+                // Screens are drawn by NavDisplay later than this function, so they read these as state.
+                val currentState by rememberUpdatedState(state)
+                val currentWide by rememberUpdatedState(wide)
+                val currentLanguage by rememberUpdatedState(language)
+                val currentDark by rememberUpdatedState(dark)
+                val currentOffline by rememberUpdatedState(offline)
+                val current = backStack.lastOrNull()
+                val habitList: @Composable (Modifier) -> Unit = { modifier ->
+                    HabitList(
+                        state = currentState,
+                        onRetry = onRetry,
+                        onOpen = { habit -> backStack.open(Route.Detail(habit.id)) },
+                        modifier = modifier,
+                    )
+                }
+                val addPane: @Composable () -> Unit = {
+                    AddPane(
+                        name, cadence, pledgeText, currency, currentLanguage,
+                        onName = { name = it },
+                        onCadence = { cadence = it },
+                        onPledge = { pledgeText = it.filter { ch -> ch == '-' || ch.isDigit() } },
+                        onCurrency = { currency = it },
+                        onSave = {
+                            val pledge = pledgeText.toLongOrNull() ?: 0L
+                            onAdd(name, cadence, 0L, pledge, currency)
+                            name = ""
+                            backStack.open(Route.Habits)
+                        },
+                    )
+                }
                 Scaffold(
                     bottomBar = {
                         NavigationBar {
                             NavigationBarItem(
-                                selected = pane == Pane.List || pane == Pane.Detail,
-                                onClick = { pane = Pane.List },
+                                selected = current == Route.Habits || current is Route.Detail,
+                                onClick = { backStack.open(Route.Habits) },
                                 icon = { Text("•") },
                                 label = { Text(stringResource(Res.string.app_title)) },
                             )
                             NavigationBarItem(
-                                selected = pane == Pane.Add,
-                                onClick = { pane = Pane.Add },
+                                selected = current == Route.Add,
+                                onClick = { backStack.open(Route.Add) },
                                 icon = { Text("+") },
                                 label = { Text(stringResource(Res.string.add_habit)) },
                             )
                             NavigationBarItem(
-                                selected = pane == Pane.Settings,
-                                onClick = { pane = Pane.Settings },
+                                selected = current == Route.Settings,
+                                onClick = { backStack.open(Route.Settings) },
                                 icon = { Text("*") },
                                 label = { Text(stringResource(Res.string.settings)) },
                             )
@@ -202,52 +238,34 @@ fun HabitScreen(
                     },
                 ) { padding ->
                     Row(Modifier.fillMaxSize().padding(padding)) {
-                        val showList = wide || pane == Pane.List || pane == Pane.Detail
-                        if (showList && (wide || pane != Pane.Add && pane != Pane.Settings)) {
-                            HabitList(
-                                state = state,
-                                onRetry = onRetry,
-                                onOpen = { habit ->
-                                    selectedId = habit.id
-                                    pane = Pane.Detail
-                                },
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
-                        }
-                        val detail = wide || pane == Pane.Add || pane == Pane.Settings || pane == Pane.Detail
-                        if (detail && (wide || pane != Pane.List)) {
-                            Box(Modifier.weight(1f).fillMaxHeight()) {
-                                when {
-                                    pane == Pane.Settings -> SettingsPane(
-                                        language, dark, offline, platformLine, osName, engineName, keyBytes,
-                                        onLanguage, onDark, onOffline, onRetry,
+                        // A wide window keeps the list on the left and navigates in the right half.
+                        if (wide) habitList(Modifier.weight(1f).fillMaxHeight())
+                        NavDisplay(
+                            backStack = backStack,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            onBack = { backStack.removeLastOrNull() },
+                            entryProvider = entryProvider {
+                                entry<Route.Habits> {
+                                    if (currentWide) addPane() else habitList(Modifier.fillMaxSize())
+                                }
+                                entry<Route.Add> { addPane() }
+                                entry<Route.Settings> {
+                                    SettingsPane(
+                                        currentLanguage, currentDark, currentOffline, platformLine, osName,
+                                        engineName, keyBytes, onLanguage, onDark, onOffline, onRetry,
                                     )
-                                    pane == Pane.Add || (wide && pane != Pane.Detail) -> AddPane(
-                                        name, cadence, pledgeText, currency, language,
-                                        onName = {
-                                            name = it
-                                            EditSession.unsaved = it.isNotBlank()
-                                        },
-                                        onCadence = { cadence = it },
-                                        onPledge = { pledgeText = it.filter { ch -> ch == '-' || ch.isDigit() } },
-                                        onCurrency = { currency = it },
-                                        onSave = {
-                                            val pledge = pledgeText.toLongOrNull() ?: 0L
-                                            onAdd(name, cadence, 0L, pledge, currency)
-                                            name = ""
-                                            EditSession.unsaved = false
-                                            pane = Pane.List
-                                        },
-                                    )
-                                    else -> DetailPane(
-                                        habit = (state as? HabitListState.Content)?.habits?.find { it.id == selectedId },
-                                        language = language,
-                                        onBack = { pane = Pane.List },
+                                }
+                                entry<Route.Detail> { route ->
+                                    DetailPane(
+                                        habit = (currentState as? HabitListState.Content)?.habits
+                                            ?.find { it.id == route.habitId },
+                                        language = currentLanguage,
+                                        onBack = { backStack.removeLastOrNull() },
                                         onCheckIn = { habit -> onCheckIn(habit.id) },
                                     )
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }

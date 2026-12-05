@@ -86,6 +86,7 @@ kotlin {
             implementation(libs.sqldelight.coroutines)
             implementation(libs.koin.core)
             implementation(libs.koin.compose.viewmodel)
+            implementation(libs.navigation3.ui)
             implementation(libs.material3.adaptive)
             implementation(libs.material3.window.size)
         }

@@ -22,7 +22,7 @@ import org.koin.mp.KoinPlatform
 
 @Composable
 @Preview
-fun App() {
+fun App(onUnsavedChange: (Boolean) -> Unit = {}) {
     if (KoinPlatform.getKoinOrNull() == null) {
         PreviewApp()
         return
@@ -43,10 +43,10 @@ fun App() {
     val state by viewModel.state.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalAppLocale provides language) {
         HabitScreen(
-            state = state,
+            state = state.habits,
             language = language,
             dark = dark,
-            offline = sdk.repository.isOffline(),
+            offline = state.offline,
             platformLine = platformName(),
             osName = platformInfo().osName,
             engineName = sdk.engineName,
@@ -58,6 +58,7 @@ fun App() {
             onAdd = viewModel::add,
             onCheckIn = viewModel::checkIn,
             onUnlock = { sdk.biometrics.authenticate("Unlock habits") },
+            onUnsavedChange = onUnsavedChange,
         )
     }
 }
