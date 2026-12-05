@@ -1,5 +1,6 @@
 package com.example.habittracker.di
 
+import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.example.habittracker.data.AcceptBiometricGate
 import com.example.habittracker.data.BiometricGate
@@ -25,7 +26,7 @@ private class FileSecureKeyStore : SecureKeyStore {
 
 private val desktopModule = module {
     single<HttpClientEngine> { OkHttp.create() }
-    single {
+    single<SqlDriver> {
         val path = File(System.getProperty("user.home"), ".habittracker/habits.db")
         path.parentFile?.mkdirs()
         JdbcSqliteDriver("jdbc:sqlite:${path.absolutePath}").also { driver ->

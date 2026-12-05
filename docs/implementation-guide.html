@@ -1,0 +1,4157 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Habit Tracker: implement it step by step</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.55 system-ui,sans-serif;max-width:60rem;margin:auto;padding:1rem}
+pre{overflow:auto;padding:.8rem;border:1px solid #8886;border-radius:6px;font-size:13px;background:#8881}
+details{margin:.4rem 0}summary{cursor:pointer;overflow-wrap:anywhere}
+.warn{border-left:4px solid #d97706;padding:.2rem .8rem;background:#d9770618}
+</style></head><body>
+<h1>Habit Tracker: implement it step by step</h1>
+<p>A Kotlin Multiplatform app for Android, iOS, desktop and web with a shared Compose UI. Follow the steps in order. Open a file name to see its full contents.</p>
+<ol>
+<li><a href="#s1">Create the project and build setup</a></li>
+<li><a href="#s2">Write the money library (<code>fees</code>)</a></li>
+<li><a href="#s3">Define the model and database schema</a></li>
+<li><a href="#s4">Build the data layer</a></li>
+<li><a href="#s5">Declare the platform seams</a></li>
+<li><a href="#s6">Wire dependencies with Koin</a></li>
+<li><a href="#s7">Add state, screens and resources</a></li>
+<li><a href="#s8">Add the entry points</a></li>
+<li><a href="#s9">Test</a></li>
+</ol>
+<h2 id="s1">Step 1. Create the project and build setup</h2><p>Install JDK 17+, Android Studio (SDK 37.1) and, for iOS, a Mac with Xcode. Generate a project with the <a href="https://kmp.jetbrains.com">Kotlin Multiplatform wizard</a>: name <code>HabitTracker</code>, package <code>com.example.habittracker</code>, targets Android, iOS, Desktop and Web, with shared Compose UI. The wizard supplies the Gradle wrapper, launcher icons and Xcode assets, which are not listed in this guide. Then replace its build files with these and add the <code>fees</code> module.</p><details><summary><code>.gitignore</code></summary><button type="button">Copy</button><pre data-file=".gitignore"><code>*.iml
+.kotlin
+.gradle
+**/build/
+xcuserdata
+!src/**/build/
+local.properties
+.idea
+.DS_Store
+captures
+.externalNativeBuild
+.cxx
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcodeproj/project.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+**/xcshareddata/WorkspaceSettings.xcsettings
+node_modules/
+</code></pre></details><details><summary><code>README.md</code></summary><button type="button">Copy</button><pre data-file="README.md"><code>This is a Kotlin Multiplatform project targeting Android, iOS, Web, Desktop (JVM).
+
+* [/iosApp](./iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
+  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+
+* [/shared](./shared/src) is for code that will be shared across your Compose Multiplatform applications.
+  It contains several subfolders:
+  - [commonMain](./shared/src/commonMain/kotlin) is for code that’s common for all targets.
+  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
+    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
+    the [iosMain](./shared/src/iosMain/kotlin) folder would be the right place for such calls.
+    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./shared/src/jvmMain/kotlin)
+    folder is the appropriate location.
+
+### Running the apps
+
+Use the run configurations provided by the run widget in your IDE&#x27;s toolbar. You can also use these commands and options:
+
+- Android app: `./gradlew :androidApp:assembleDebug`
+- Desktop app:
+  - Hot reload: `./gradlew :desktopApp:hotRun --auto`
+  - Standard run: `./gradlew :desktopApp:run`
+- Web app:
+  - Wasm target (faster, modern browsers): `./gradlew :webApp:wasmJsBrowserDevelopmentRun`
+  - JS target (slower, supports older browsers): `./gradlew :webApp:jsBrowserDevelopmentRun`
+- iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+
+### Running tests
+
+Use the run button in your IDE&#x27;s editor gutter, or run tests using Gradle tasks:
+
+- Android tests: `./gradlew :shared:testAndroidHostTest`
+- Desktop tests: `./gradlew :shared:jvmTest`
+- Web tests:
+  - Wasm target: `./gradlew :shared:wasmJsTest`
+  - JS target: `./gradlew :shared:jsTest`
+- iOS tests: `./gradlew :shared:iosSimulatorArm64Test`
+
+---
+
+Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html),
+[Compose Multiplatform](https://kotlinlang.org/compose-multiplatform/),
+[Kotlin/Wasm](https://kotl.in/wasm/)…
+
+We would appreciate your feedback on Compose/Web and Kotlin/Wasm in the public Slack channel [#compose-web](https://slack-chats.kotlinlang.org/c/compose-web).
+If you face any issues, please report them on [YouTrack](https://youtrack.jetbrains.com/newIssue?project=CMP).
+</code></pre></details><details><summary><code>settings.gradle.kts</code></summary><button type="button">Copy</button><pre data-file="settings.gradle.kts"><code>rootProject.name = &quot;HabitTracker&quot;
+
+pluginManagement {
+    repositories {
+        google {
+            mavenContent {
+                includeGroupAndSubgroups(&quot;androidx&quot;)
+                includeGroupAndSubgroups(&quot;com.android&quot;)
+                includeGroupAndSubgroups(&quot;com.google&quot;)
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        google {
+            mavenContent {
+                includeGroupAndSubgroups(&quot;androidx&quot;)
+                includeGroupAndSubgroups(&quot;com.android&quot;)
+                includeGroupAndSubgroups(&quot;com.google&quot;)
+            }
+        }
+        mavenCentral()
+        mavenLocal()
+    }
+}
+
+plugins {
+    id(&quot;org.gradle.toolchains.foojay-resolver-convention&quot;) version &quot;1.0.0&quot;
+}
+
+include(&quot;:androidApp&quot;)
+include(&quot;:desktopApp&quot;)
+include(&quot;:fees&quot;)
+include(&quot;:shared&quot;)
+include(&quot;:webApp&quot;)
+</code></pre></details><details><summary><code>build.gradle.kts</code></summary><button type="button">Copy</button><pre data-file="build.gradle.kts"><code>plugins {
+    // this is necessary to avoid the plugins to be loaded multiple times
+    // in each subproject&#x27;s classloader
+    alias(libs.plugins.androidApplication) apply false
+    alias(libs.plugins.androidMultiplatformLibrary) apply false
+    alias(libs.plugins.composeMultiplatform) apply false
+    alias(libs.plugins.composeCompiler) apply false
+    alias(libs.plugins.kotlinJvm) apply false
+    alias(libs.plugins.kotlinMultiplatform) apply false
+    alias(libs.plugins.kotlinSerialization) apply false
+    alias(libs.plugins.sqldelight) apply false
+}
+</code></pre></details><details><summary><code>gradle.properties</code></summary><button type="button">Copy</button><pre data-file="gradle.properties"><code>#Kotlin
+kotlin.code.style=official
+kotlin.daemon.jvmargs=-Xmx3072M
+
+#Gradle
+org.gradle.jvmargs=-Xmx4096M -Dfile.encoding=UTF-8
+org.gradle.configuration-cache=true
+org.gradle.caching=true
+
+#Android
+android.nonTransitiveRClass=true
+android.useAndroidX=true
+</code></pre></details><details><summary><code>gradle/gradle-daemon-jvm.properties</code></summary><button type="button">Copy</button><pre data-file="gradle/gradle-daemon-jvm.properties"><code>#This file is generated by updateDaemonJvm
+toolchainUrl.FREE_BSD.AARCH64=https\://api.foojay.io/disco/v3.0/ids/e8f7f2860374272b4c64643d36d8f0dc/redirect
+toolchainUrl.FREE_BSD.X86_64=https\://api.foojay.io/disco/v3.0/ids/77785cb3076de1b8f41fcbc6540556c0/redirect
+toolchainUrl.LINUX.AARCH64=https\://api.foojay.io/disco/v3.0/ids/e8f7f2860374272b4c64643d36d8f0dc/redirect
+toolchainUrl.LINUX.X86_64=https\://api.foojay.io/disco/v3.0/ids/77785cb3076de1b8f41fcbc6540556c0/redirect
+toolchainUrl.MAC_OS.AARCH64=https\://api.foojay.io/disco/v3.0/ids/3932798aff0bd10c6286eaaff40c6f0a/redirect
+toolchainUrl.MAC_OS.X86_64=https\://api.foojay.io/disco/v3.0/ids/6fa62408db9bcb00d7e180251d5f068c/redirect
+toolchainUrl.UNIX.AARCH64=https\://api.foojay.io/disco/v3.0/ids/e8f7f2860374272b4c64643d36d8f0dc/redirect
+toolchainUrl.UNIX.X86_64=https\://api.foojay.io/disco/v3.0/ids/77785cb3076de1b8f41fcbc6540556c0/redirect
+toolchainUrl.WINDOWS.AARCH64=https\://api.foojay.io/disco/v3.0/ids/da24493caf79e03d5c254365c5ad7ac1/redirect
+toolchainUrl.WINDOWS.X86_64=https\://api.foojay.io/disco/v3.0/ids/df839bfdbcd8a8e829b9cf1be59c478b/redirect
+toolchainVendor=AZUL
+toolchainVersion=21
+</code></pre></details><details><summary><code>gradle/libs.versions.toml</code></summary><button type="button">Copy</button><pre data-file="gradle/libs.versions.toml"><code>[versions]
+agp = &quot;9.3.1&quot;
+android-compileSdk = &quot;37&quot;
+android-compileSdkMinor = &quot;1&quot;
+android-minSdk = &quot;24&quot;
+android-targetSdk = &quot;37&quot;
+androidx-activity = &quot;1.13.0&quot;
+androidx-lifecycle = &quot;2.11.0&quot;
+androidx-testRunner = &quot;1.7.0&quot;
+composeMultiplatform = &quot;1.13.0&quot;
+kotlin = &quot;2.4.21&quot;
+kotlin-wrappers = &quot;2026.11.5&quot;
+kotlinx-coroutines = &quot;1.11.0&quot;
+material3 = &quot;1.13.0&quot;
+kotlinx-datetime = &quot;0.8.0&quot;
+kotlinx-serialization = &quot;1.13.0&quot;
+ktor = &quot;3.6.2&quot;
+koin = &quot;4.2.2&quot;
+sqlDelight = &quot;2.4.1&quot;
+adaptive = &quot;1.4.0-alpha01&quot;
+windowSizeClass = &quot;1.13.0&quot;
+biometric = &quot;1.1.0&quot;
+fragment = &quot;1.8.6&quot;
+
+[libraries]
+androidx-lifecycle-viewmodelCompose = { module = &quot;org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose&quot;, version.ref = &quot;androidx-lifecycle&quot; }
+androidx-lifecycle-runtimeCompose = { module = &quot;org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose&quot;, version.ref = &quot;androidx-lifecycle&quot; }
+compose-runtime = { module = &quot;org.jetbrains.compose.runtime:runtime&quot;, version.ref = &quot;composeMultiplatform&quot; }
+compose-foundation = { module = &quot;org.jetbrains.compose.foundation:foundation&quot;, version.ref = &quot;composeMultiplatform&quot; }
+compose-material3 = { module = &quot;org.jetbrains.compose.material3:material3&quot;, version.ref = &quot;material3&quot; }
+compose-ui = { module = &quot;org.jetbrains.compose.ui:ui&quot;, version.ref = &quot;composeMultiplatform&quot; }
+compose-components-resources = { module = &quot;org.jetbrains.compose.components:components-resources&quot;, version.ref = &quot;composeMultiplatform&quot; }
+compose-uiToolingPreview = { module = &quot;org.jetbrains.compose.ui:ui-tooling-preview&quot;, version.ref = &quot;composeMultiplatform&quot; }
+androidx-testRunner = { module = &quot;androidx.test:runner&quot;, version.ref = &quot;androidx-testRunner&quot; }
+androidx-activity-compose = { module = &quot;androidx.activity:activity-compose&quot;, version.ref = &quot;androidx-activity&quot; }
+compose-uiTooling = { module = &quot;org.jetbrains.compose.ui:ui-tooling&quot;, version.ref = &quot;composeMultiplatform&quot; }
+kotlin-test = { module = &quot;org.jetbrains.kotlin:kotlin-test&quot;, version.ref = &quot;kotlin&quot; }
+kotlinx-coroutinesSwing = { module = &quot;org.jetbrains.kotlinx:kotlinx-coroutines-swing&quot;, version.ref = &quot;kotlinx-coroutines&quot; }
+wrappers-browser = { module = &quot;org.jetbrains.kotlin-wrappers:kotlin-browser&quot;, version.ref = &quot;kotlin-wrappers&quot; }
+kotlinx-coroutines-core = { module = &quot;org.jetbrains.kotlinx:kotlinx-coroutines-core&quot;, version.ref = &quot;kotlinx-coroutines&quot; }
+kotlinx-coroutines-test = { module = &quot;org.jetbrains.kotlinx:kotlinx-coroutines-test&quot;, version.ref = &quot;kotlinx-coroutines&quot; }
+kotlinx-datetime = { module = &quot;org.jetbrains.kotlinx:kotlinx-datetime&quot;, version.ref = &quot;kotlinx-datetime&quot; }
+kotlinx-serialization-json = { module = &quot;org.jetbrains.kotlinx:kotlinx-serialization-json&quot;, version.ref = &quot;kotlinx-serialization&quot; }
+ktor-client-core = { module = &quot;io.ktor:ktor-client-core&quot;, version.ref = &quot;ktor&quot; }
+ktor-client-mock = { module = &quot;io.ktor:ktor-client-mock&quot;, version.ref = &quot;ktor&quot; }
+ktor-client-content-negotiation = { module = &quot;io.ktor:ktor-client-content-negotiation&quot;, version.ref = &quot;ktor&quot; }
+ktor-serialization-json = { module = &quot;io.ktor:ktor-serialization-kotlinx-json&quot;, version.ref = &quot;ktor&quot; }
+ktor-client-okhttp = { module = &quot;io.ktor:ktor-client-okhttp&quot;, version.ref = &quot;ktor&quot; }
+ktor-client-darwin = { module = &quot;io.ktor:ktor-client-darwin&quot;, version.ref = &quot;ktor&quot; }
+ktor-client-js = { module = &quot;io.ktor:ktor-client-js&quot;, version.ref = &quot;ktor&quot; }
+koin-core = { module = &quot;io.insert-koin:koin-core&quot;, version.ref = &quot;koin&quot; }
+koin-compose-viewmodel = { module = &quot;io.insert-koin:koin-compose-viewmodel&quot;, version.ref = &quot;koin&quot; }
+koin-android = { module = &quot;io.insert-koin:koin-android&quot;, version.ref = &quot;koin&quot; }
+sqldelight-runtime = { module = &quot;app.cash.sqldelight:runtime&quot;, version.ref = &quot;sqlDelight&quot; }
+sqldelight-coroutines = { module = &quot;app.cash.sqldelight:coroutines-extensions&quot;, version.ref = &quot;sqlDelight&quot; }
+sqldelight-android = { module = &quot;app.cash.sqldelight:android-driver&quot;, version.ref = &quot;sqlDelight&quot; }
+sqldelight-native = { module = &quot;app.cash.sqldelight:native-driver&quot;, version.ref = &quot;sqlDelight&quot; }
+sqldelight-sqlite = { module = &quot;app.cash.sqldelight:sqlite-driver&quot;, version.ref = &quot;sqlDelight&quot; }
+material3-adaptive = { module = &quot;org.jetbrains.compose.material3.adaptive:adaptive&quot;, version.ref = &quot;adaptive&quot; }
+material3-window-size = { module = &quot;org.jetbrains.compose.material3:material3-window-size-class&quot;, version.ref = &quot;windowSizeClass&quot; }
+androidx-biometric = { module = &quot;androidx.biometric:biometric&quot;, version.ref = &quot;biometric&quot; }
+androidx-fragment = { module = &quot;androidx.fragment:fragment-ktx&quot;, version.ref = &quot;fragment&quot; }
+
+[plugins]
+androidApplication = { id = &quot;com.android.application&quot;, version.ref = &quot;agp&quot; }
+androidMultiplatformLibrary = { id = &quot;com.android.kotlin.multiplatform.library&quot;, version.ref = &quot;agp&quot; }
+composeMultiplatform = { id = &quot;org.jetbrains.compose&quot;, version.ref = &quot;composeMultiplatform&quot; }
+composeCompiler = { id = &quot;org.jetbrains.kotlin.plugin.compose&quot;, version.ref = &quot;kotlin&quot; }
+kotlinJvm = { id = &quot;org.jetbrains.kotlin.jvm&quot;, version.ref = &quot;kotlin&quot; }
+kotlinMultiplatform = { id = &quot;org.jetbrains.kotlin.multiplatform&quot;, version.ref = &quot;kotlin&quot; }
+kotlinSerialization = { id = &quot;org.jetbrains.kotlin.plugin.serialization&quot;, version.ref = &quot;kotlin&quot; }
+sqldelight = { id = &quot;app.cash.sqldelight&quot;, version.ref = &quot;sqlDelight&quot; }
+</code></pre></details><details><summary><code>gradle/wrapper/gradle-wrapper.properties</code></summary><button type="button">Copy</button><pre data-file="gradle/wrapper/gradle-wrapper.properties"><code>distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionSha256Sum=4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b
+distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.3-bin.zip
+networkTimeout=10000
+retries=0
+retryBackOffMs=500
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+</code></pre></details><details><summary><code>androidApp/build.gradle.kts</code></summary><button type="button">Copy</button><pre data-file="androidApp/build.gradle.kts"><code>import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.androidApplication)
+    alias(libs.plugins.composeCompiler)
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_11
+    }
+}
+dependencies {
+    implementation(project(&quot;:shared&quot;))
+
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.fragment)
+
+    implementation(libs.compose.uiToolingPreview)
+    debugImplementation(libs.compose.uiTooling)
+}
+
+android {
+    namespace = &quot;com.example.habittracker&quot;
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+        }
+    }
+
+    defaultConfig {
+        applicationId = &quot;com.example.habittracker&quot;
+        minSdk = libs.versions.android.minSdk.get().toInt()
+        targetSdk = libs.versions.android.targetSdk.get().toInt()
+        versionCode = 1
+        versionName = &quot;1.0&quot;
+    }
+    packaging {
+        resources {
+            excludes += &quot;/META-INF/{AL2.0,LGPL2.1}&quot;
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile(&quot;proguard-android-optimize.txt&quot;),
+                &quot;proguard-rules.pro&quot;
+            )
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+    buildFeatures {
+        compose = true
+    }
+}
+</code></pre></details><details><summary><code>desktopApp/build.gradle.kts</code></summary><button type="button">Copy</button><pre data-file="desktopApp/build.gradle.kts"><code>import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    alias(libs.plugins.kotlinJvm)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.composeCompiler)
+}
+
+dependencies {
+    implementation(project(&quot;:shared&quot;))
+
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.kotlinx.coroutinesSwing)
+
+    implementation(libs.compose.uiToolingPreview)
+}
+
+compose.desktop {
+    application {
+        mainClass = &quot;com.example.habittracker.MainKt&quot;
+
+        nativeDistributions {
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+            packageName = &quot;com.example.habittracker&quot;
+            packageVersion = &quot;1.0.0&quot;
+        }
+    }
+}
+</code></pre></details><details><summary><code>fees/build.gradle.kts</code></summary><button type="button">Copy</button><pre data-file="fees/build.gradle.kts"><code>import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.androidMultiplatformLibrary)
+    `maven-publish`
+}
+
+group = &quot;com.example.habittracker&quot;
+version = &quot;1.0.0&quot;
+
+kotlin {
+    explicitApi()
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { iosTarget -&gt;
+        iosTarget.binaries.framework {
+            baseName = &quot;Fees&quot;
+            isStatic = true
+        }
+    }
+    jvm()
+    js { browser() }
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs { browser() }
+    android {
+        namespace = &quot;com.example.habittracker.fees&quot;
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+            }
+        }
+        minSdk = libs.versions.android.minSdk.get().toInt()
+        compilerOptions { jvmTarget = JvmTarget.JVM_11 }
+    }
+    sourceSets {
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
+    }
+}
+
+publishing {
+    repositories {
+        mavenLocal()
+    }
+}
+</code></pre></details><details><summary><code>shared/build.gradle.kts</code></summary><button type="button">Copy</button><pre data-file="shared/build.gradle.kts"><code>import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.androidMultiplatformLibrary)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.sqldelight)
+}
+
+kotlin {
+    listOf(
+        iosArm64(),
+        iosSimulatorArm64()
+    ).forEach { iosTarget -&gt;
+        iosTarget.binaries.all {
+            linkerOpts(&quot;-lsqlite3&quot;)
+        }
+        iosTarget.binaries.framework {
+            baseName = &quot;Shared&quot;
+            isStatic = true
+            export(project(&quot;:fees&quot;))
+        }
+    }
+    jvm()
+    js {
+        browser()
+        binaries.executable()
+    }
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs {
+        browser()
+        binaries.executable()
+    }
+    android {
+        namespace = &quot;com.example.habittracker.shared&quot;
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+            }
+        }
+        minSdk = libs.versions.android.minSdk.get().toInt()
+        compilerOptions {
+            jvmTarget = JvmTarget.JVM_11
+        }
+        androidResources {
+            enable = true
+        }
+        withHostTest {
+            isIncludeAndroidResources = true
+        }
+        withDeviceTestBuilder {
+            sourceSetTreeName = &quot;test&quot;
+        }.configure {
+            instrumentationRunner = &quot;androidx.test.runner.AndroidJUnitRunner&quot;
+        }
+    }
+    sourceSets {
+        androidMain.dependencies {
+            implementation(libs.compose.uiToolingPreview)
+            implementation(libs.compose.uiTooling)
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.sqldelight.android)
+            implementation(libs.koin.android)
+            implementation(libs.androidx.biometric)
+        }
+        commonMain.dependencies {
+            api(project(&quot;:fees&quot;))
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.components.resources)
+            implementation(libs.compose.uiToolingPreview)
+            implementation(libs.androidx.lifecycle.viewmodelCompose)
+            implementation(libs.androidx.lifecycle.runtimeCompose)
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.datetime)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.mock)
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.serialization.json)
+            implementation(libs.sqldelight.runtime)
+            implementation(libs.sqldelight.coroutines)
+            implementation(libs.koin.core)
+            implementation(libs.koin.compose.viewmodel)
+            implementation(libs.material3.adaptive)
+            implementation(libs.material3.window.size)
+        }
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+            implementation(libs.sqldelight.native)
+        }
+        jsMain.dependencies {
+            implementation(libs.wrappers.browser)
+            implementation(libs.ktor.client.js)
+        }
+        jvmMain.dependencies {
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.sqldelight.sqlite)
+        }
+        jvmTest.dependencies {
+            implementation(libs.sqldelight.sqlite)
+        }
+        getByName(&quot;androidHostTest&quot;).dependencies {
+            implementation(libs.sqldelight.sqlite)
+        }
+        getByName(&quot;androidDeviceTest&quot;).dependencies {
+            implementation(libs.androidx.testRunner)
+        }
+    }
+}
+
+sqldelight {
+    databases {
+        create(&quot;HabitDatabase&quot;) {
+            packageName.set(&quot;com.example.habittracker.db&quot;)
+        }
+    }
+}
+
+dependencies {
+    androidRuntimeClasspath(libs.compose.uiTooling)
+}
+</code></pre></details><details><summary><code>webApp/build.gradle.kts</code></summary><button type="button">Copy</button><pre data-file="webApp/build.gradle.kts"><code>import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+
+plugins {
+    alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.composeCompiler)
+}
+
+kotlin {
+    js {
+        browser()
+        binaries.executable()
+    }
+
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs {
+        browser()
+        binaries.executable()
+    }
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(project(&quot;:shared&quot;))
+
+            implementation(libs.compose.ui)
+        }
+    }
+}
+</code></pre></details><h3>Check</h3><p>No build yet: modules get their sources in the next steps. <code>local.properties</code> must hold <code>sdk.dir=/path/to/Android/sdk</code> and stays out of git.</p>
+<h2 id="s2">Step 2. Write the money library (<code>fees</code>)</h2><p>Pure Kotlin with no platform code. Amounts are <code>Long</code> minor units, never <code>Double</code>. Fees are tiered and rounded half-even; exchange rates are a fixed sample table.</p><details><summary><code>fees/src/commonMain/kotlin/com/example/habittracker/fees/FeeCalculator.kt</code></summary><button type="button">Copy</button><pre data-file="fees/src/commonMain/kotlin/com/example/habittracker/fees/FeeCalculator.kt"><code>package com.example.habittracker.fees
+
+public object FeeCalculator {
+    private const val SCALE: Long = 1_000_000L
+    private const val TWO_PERCENT: Long = 20_000L
+    private const val ONE_AND_HALF_PERCENT: Long = 15_000L
+    private const val ONE_PERCENT: Long = 10_000L
+
+    /**
+     * Tiered fee in the same currency.
+     * Up to 1_000 minor units: 2%. Up to 10_000: 1.5%. Above that: 1%.
+     * A negative amount is a refund of the same tier. Zero stays zero.
+     *
+     * ponytail: product of minor units and the rate must fit in a Long.
+     * Split the multiply if amounts get near 2^63 / rate.
+     */
+    public fun fee(amount: Money): Money {
+        val minor = amount.minorUnits
+        if (minor == 0L) return Money(0)
+        val rate = when (kotlin.math.abs(minor)) {
+            in 0L..1_000L -&gt; TWO_PERCENT
+            in 1_001L..10_000L -&gt; ONE_AND_HALF_PERCENT
+            else -&gt; ONE_PERCENT
+        }
+        return Money(multiplyHalfEven(minor, rate))
+    }
+
+    /**
+     * [rateMicros] is the rate times 1_000_000. Half-even (banker&#x27;s) rounding:
+     * a remainder of exactly one half rounds to the even quotient.
+     */
+    public fun multiplyHalfEven(minorUnits: Long, rateMicros: Long): Long {
+        if (minorUnits == Long.MIN_VALUE) error(&quot;Amount is too small to negate safely.&quot;)
+        val negative = minorUnits &lt; 0
+        val product = kotlin.math.abs(minorUnits) * rateMicros
+        val quotient = product / SCALE
+        val remainder = product % SCALE
+        val doubled = remainder * 2
+        val roundUp = when {
+            doubled &gt; SCALE -&gt; true
+            doubled &lt; SCALE -&gt; false
+            else -&gt; quotient % 2L != 0L
+        }
+        val rounded = if (roundUp) quotient + 1 else quotient
+        return if (negative) -rounded else rounded
+    }
+}
+</code></pre></details><details><summary><code>fees/src/commonMain/kotlin/com/example/habittracker/fees/Money.kt</code></summary><button type="button">Copy</button><pre data-file="fees/src/commonMain/kotlin/com/example/habittracker/fees/Money.kt"><code>package com.example.habittracker.fees
+
+import kotlin.jvm.JvmInline
+
+/**
+ * Whole currency units are never stored. [minorUnits] is cents, paise, or the
+ * sandbox equivalent. A [Long] cannot invent a fraction the way [Double] can.
+ */
+@JvmInline
+public value class Money(public val minorUnits: Long)
+
+/** ISO-like code. This sandbox treats every code as 2-decimal minor units. */
+@JvmInline
+public value class Currency(public val code: String) {
+    init {
+        require(code.length == 3) { &quot;Currency code must be 3 letters.&quot; }
+    }
+}
+</code></pre></details><details><summary><code>fees/src/commonMain/kotlin/com/example/habittracker/fees/RateTable.kt</code></summary><button type="button">Copy</button><pre data-file="fees/src/commonMain/kotlin/com/example/habittracker/fees/RateTable.kt"><code>package com.example.habittracker.fees
+
+/**
+ * Mock rates only. Each value is quote-minor per one base-minor, times 1_000_000.
+ * Every code uses 2 decimal places, including the sandbox JPY rate.
+ */
+public object RateTable {
+    private val micros: Map&lt;Pair&lt;String, String&gt;, Long&gt; = mapOf(
+        (&quot;USD&quot; to &quot;EUR&quot;) to 920_000L,
+        (&quot;EUR&quot; to &quot;USD&quot;) to 1_086_957L,
+        (&quot;USD&quot; to &quot;GBP&quot;) to 780_000L,
+        (&quot;GBP&quot; to &quot;USD&quot;) to 1_282_051L,
+        (&quot;USD&quot; to &quot;INR&quot;) to 83_250_000L,
+        (&quot;INR&quot; to &quot;USD&quot;) to 12_012L,
+        (&quot;EUR&quot; to &quot;GBP&quot;) to 847_826L,
+        (&quot;USD&quot; to &quot;JPY&quot;) to 1_495_000L,
+    )
+
+    public fun pairCount(): Int = micros.size
+
+    public fun convert(amount: Money, from: Currency, to: Currency): Money {
+        if (from.code == to.code) return amount
+        val rate = micros[from.code to to.code]
+            ?: throw IllegalArgumentException(&quot;Unknown currency pair ${from.code}/${to.code}&quot;)
+        return Money(FeeCalculator.multiplyHalfEven(amount.minorUnits, rate))
+    }
+}
+</code></pre></details><details><summary><code>fees/src/commonTest/kotlin/com/example/habittracker/fees/MoneyTest.kt</code></summary><button type="button">Copy</button><pre data-file="fees/src/commonTest/kotlin/com/example/habittracker/fees/MoneyTest.kt"><code>package com.example.habittracker.fees
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class MoneyTest {
+    @Test
+    fun halfEvenRoundsTiesToEven() {
+        assertEquals(0L, FeeCalculator.multiplyHalfEven(1, 500_000))
+        assertEquals(2L, FeeCalculator.multiplyHalfEven(3, 500_000))
+        assertEquals(1L, FeeCalculator.multiplyHalfEven(2, 500_000))
+    }
+
+    @Test
+    fun zeroStaysZero() {
+        assertEquals(Money(0), FeeCalculator.fee(Money(0)))
+        assertEquals(Money(0), RateTable.convert(Money(0), Currency(&quot;USD&quot;), Currency(&quot;EUR&quot;)))
+    }
+
+    @Test
+    fun negativeAmountKeepsItsSign() {
+        assertEquals(Money(-2), FeeCalculator.fee(Money(-100)))
+        assertEquals(Money(-138), RateTable.convert(Money(-150), Currency(&quot;USD&quot;), Currency(&quot;EUR&quot;)))
+    }
+
+    @Test
+    fun tiersAndKnownPairs() {
+        assertTrue(RateTable.pairCount() &gt;= 5)
+        assertEquals(Money(20), FeeCalculator.fee(Money(1_000)))
+        assertEquals(Money(30), FeeCalculator.fee(Money(2_000)))
+        assertEquals(Money(200), FeeCalculator.fee(Money(20_000)))
+        assertEquals(Money(92), RateTable.convert(Money(100), Currency(&quot;USD&quot;), Currency(&quot;EUR&quot;)))
+        assertEquals(Money(100), RateTable.convert(Money(100), Currency(&quot;USD&quot;), Currency(&quot;USD&quot;)))
+    }
+
+    @Test
+    fun unknownPairFails() {
+        assertFailsWith&lt;IllegalArgumentException&gt; {
+            RateTable.convert(Money(100), Currency(&quot;USD&quot;), Currency(&quot;CHF&quot;))
+        }
+    }
+}
+</code></pre></details><h3>Check</h3><pre><code>./gradlew :fees:jvmTest</code></pre>
+<h2 id="s3">Step 3. Define the model and database schema</h2><p><code>Habit</code> is serializable for the API. SQLDelight generates typed Kotlin from <code>Habit.sq</code>: tables for habits, check-ins and an outbox of unsent habits.</p><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/model/Habit.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/model/Habit.kt"><code>package com.example.habittracker.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Habit(
+    val id: String,
+    val name: String,
+    val cadence: String,
+    val reminderEpochMillis: Long?,
+    val pledgeMinor: Long,
+    val currencyCode: String,
+    val synced: Boolean = false,
+)
+
+data class CheckIn(
+    val id: String,
+    val habitId: String,
+    val epochDay: Long,
+)
+
+data class OutboxRow(
+    val id: String,
+    val habitId: String,
+    val attempts: Long,
+)
+</code></pre></details><details><summary><code>shared/src/commonMain/sqldelight/com/example/habittracker/db/Habit.sq</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/sqldelight/com/example/habittracker/db/Habit.sq"><code>CREATE TABLE habit (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    cadence TEXT NOT NULL,
+    reminderEpochMillis INTEGER,
+    pledgeMinor INTEGER NOT NULL,
+    currencyCode TEXT NOT NULL,
+    synced INTEGER NOT NULL
+);
+
+CREATE TABLE checkIn (
+    id TEXT NOT NULL PRIMARY KEY,
+    habitId TEXT NOT NULL,
+    epochDay INTEGER NOT NULL
+);
+
+CREATE TABLE outbox (
+    id TEXT NOT NULL PRIMARY KEY,
+    habitId TEXT NOT NULL,
+    attempts INTEGER NOT NULL
+);
+
+selectAll:
+SELECT id, name, cadence, reminderEpochMillis, pledgeMinor, currencyCode, synced
+FROM habit
+ORDER BY name;
+
+selectPending:
+SELECT id, name, cadence, reminderEpochMillis, pledgeMinor, currencyCode, synced
+FROM habit
+WHERE synced = 0;
+
+insertHabit:
+INSERT OR REPLACE INTO habit(id, name, cadence, reminderEpochMillis, pledgeMinor, currencyCode, synced)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+markSynced:
+UPDATE habit SET synced = 1 WHERE id = ?;
+
+deleteAllHabits:
+DELETE FROM habit;
+
+selectCheckIns:
+SELECT id, habitId, epochDay FROM checkIn WHERE habitId = ? ORDER BY epochDay DESC;
+
+insertCheckIn:
+INSERT INTO checkIn(id, habitId, epochDay) VALUES (?, ?, ?);
+
+insertOutbox:
+INSERT OR REPLACE INTO outbox(id, habitId, attempts) VALUES (?, ?, ?);
+
+deleteOutbox:
+DELETE FROM outbox WHERE habitId = ?;
+
+selectOutbox:
+SELECT id, habitId, attempts FROM outbox;
+
+bumpAttempt:
+UPDATE outbox SET attempts = attempts + 1 WHERE habitId = ?;
+
+deleteAllCheckIns:
+DELETE FROM checkIn;
+
+deleteAllOutbox:
+DELETE FROM outbox;
+</code></pre></details><h3>Check</h3><pre><code>./gradlew :shared:generateCommonMainHabitDatabaseInterface</code></pre>
+<h2 id="s4">Step 4. Build the data layer</h2><p>The UI only ever reads the local cache. The repository writes locally first, then sends; a failed send stays in the outbox for <code>retry()</code>, which backs off. The network is a Ktor <code>MockEngine</code>, so no server is needed. Web uses <code>MemoryHabitCache</code>.</p><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/data/HabitApi.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/data/HabitApi.kt"><code>package com.example.habittracker.data
+
+import com.example.habittracker.model.Habit
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
+
+class OfflineException(message: String) : Exception(message)
+
+class MockNetwork {
+    var offline: Boolean = false
+}
+
+private val fixtureJson = Json.encodeToString(
+    listOf(
+        Habit(&quot;h1&quot;, &quot;Drink water&quot;, &quot;daily&quot;, 1_773_450_300_000L, 150, &quot;USD&quot;, synced = true),
+        Habit(&quot;h2&quot;, &quot;Walk&quot;, &quot;weekly&quot;, null, 0, &quot;EUR&quot;, synced = true),
+    ),
+)
+
+private val jsonHeaders = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+
+fun createMockClient(network: MockNetwork, latencyMs: Long): HttpClient = HttpClient(MockEngine) {
+    install(ContentNegotiation) {
+        json(Json { ignoreUnknownKeys = true })
+    }
+    engine {
+        addHandler { request -&gt;
+            delay(latencyMs)
+            if (network.offline) {
+                respond(
+                    &quot;&quot;&quot;{&quot;message&quot;:&quot;offline&quot;}&quot;&quot;&quot;,
+                    HttpStatusCode.ServiceUnavailable,
+                    jsonHeaders,
+                )
+            } else if (request.url.encodedPath.endsWith(&quot;/habits&quot;)) {
+                respond(fixtureJson, HttpStatusCode.OK, jsonHeaders)
+            } else {
+                respond(&quot;&quot;&quot;{&quot;message&quot;:&quot;missing&quot;}&quot;&quot;&quot;, HttpStatusCode.NotFound, jsonHeaders)
+            }
+        }
+    }
+}
+
+class HabitApi(private val client: HttpClient) {
+    suspend fun fetch(): List&lt;Habit&gt; {
+        val response = client.get(&quot;https://mock.habits/habits&quot;)
+        if (response.status.value &gt;= 400) throw OfflineException(&quot;offline&quot;)
+        return response.body()
+    }
+
+    suspend fun send(habit: Habit, signature: String) {
+        val response = client.post(&quot;https://mock.habits/habits&quot;) {
+            contentType(ContentType.Application.Json)
+            header(&quot;X-Signature&quot;, signature)
+            setBody(habit)
+        }
+        if (response.status.value &gt;= 400) throw OfflineException(&quot;offline&quot;)
+    }
+}
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/data/HabitCache.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/data/HabitCache.kt"><code>package com.example.habittracker.data
+
+import com.example.habittracker.model.CheckIn
+import com.example.habittracker.model.Habit
+import com.example.habittracker.model.OutboxRow
+import kotlinx.coroutines.flow.Flow
+
+interface HabitCache {
+    fun observe(): Flow&lt;List&lt;Habit&gt;&gt;
+    fun observeCheckIns(habitId: String): Flow&lt;List&lt;CheckIn&gt;&gt;
+    fun replaceAll(habits: List&lt;Habit&gt;)
+    fun insert(habit: Habit)
+    fun markSynced(id: String)
+    fun pending(): List&lt;Habit&gt;
+    fun addCheckIn(checkIn: CheckIn)
+    fun outbox(): List&lt;OutboxRow&gt;
+    fun enqueue(habitId: String)
+    fun dropOutbox(habitId: String)
+    fun bump(habitId: String)
+    fun clear()
+}
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/data/HabitRepository.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/data/HabitRepository.kt"><code>package com.example.habittracker.data
+
+import com.example.habittracker.model.CheckIn
+import com.example.habittracker.model.Habit
+import com.example.habittracker.signPayload
+import kotlin.time.Clock
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+
+interface HabitRepository {
+    fun observe(): Flow&lt;List&lt;Habit&gt;&gt;
+    fun observeCheckIns(habitId: String): Flow&lt;List&lt;CheckIn&gt;&gt;
+    suspend fun refresh()
+    suspend fun add(
+        name: String,
+        cadence: String,
+        reminderEpochMillis: Long?,
+        pledgeMinor: Long,
+        currencyCode: String,
+    )
+    suspend fun checkIn(habitId: String)
+    suspend fun retry()
+    fun setOffline(offline: Boolean)
+    fun isOffline(): Boolean
+}
+
+class DefaultHabitRepository(
+    private val cache: HabitCache,
+    private val api: HabitApi,
+    private val network: MockNetwork,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val retryDelayMs: Long = 50,
+    private val ids: () -&gt; String = { newId() },
+) : HabitRepository {
+    override fun observe(): Flow&lt;List&lt;Habit&gt;&gt; = cache.observe().flowOn(dispatcher)
+
+    override fun observeCheckIns(habitId: String): Flow&lt;List&lt;CheckIn&gt;&gt; =
+        cache.observeCheckIns(habitId).flowOn(dispatcher)
+
+    override suspend fun refresh() = withContext(dispatcher) {
+        val remote = api.fetch()
+        cache.replaceAll(remote.map { it.copy(synced = true) })
+    }
+
+    override suspend fun add(
+        name: String,
+        cadence: String,
+        reminderEpochMillis: Long?,
+        pledgeMinor: Long,
+        currencyCode: String,
+    ) = withContext(dispatcher) {
+        val habit = Habit(
+            id = ids(),
+            name = name.trim(),
+            cadence = cadence,
+            reminderEpochMillis = reminderEpochMillis,
+            pledgeMinor = pledgeMinor,
+            currencyCode = currencyCode,
+            synced = false,
+        )
+        cache.insert(habit)
+        cache.enqueue(habit.id)
+        deliver(habit)
+    }
+
+    override suspend fun checkIn(habitId: String) = withContext(dispatcher) {
+        val day = Clock.System.now().toLocalDateTime(TimeZone.UTC).date.toEpochDays()
+        cache.addCheckIn(CheckIn(ids(), habitId, day))
+    }
+
+    override suspend fun retry() = withContext(dispatcher) {
+        var wait = retryDelayMs
+        for (row in cache.outbox()) {
+            val habit = cache.pending().find { it.id == row.habitId } ?: continue
+            var attempt = 0
+            while (attempt &lt; 3) {
+                try {
+                    deliver(habit)
+                    break
+                } catch (_: OfflineException) {
+                    attempt += 1
+                    cache.bump(habit.id)
+                    delay(wait)
+                    wait = (wait * 2).coerceAtMost(2_000)
+                }
+            }
+        }
+    }
+
+    override fun setOffline(offline: Boolean) {
+        network.offline = offline
+    }
+
+    override fun isOffline(): Boolean = network.offline
+
+    private suspend fun deliver(habit: Habit) {
+        val signature = signPayload(habit.id.encodeToByteArray())
+        try {
+            api.send(habit, signature)
+            cache.markSynced(habit.id)
+        } catch (error: OfflineException) {
+            throw error
+        }
+    }
+}
+
+fun newId(): String {
+    val now = Clock.System.now().toEpochMilliseconds()
+    return &quot;$now-${kotlin.random.Random.nextInt(1_000_000)}&quot;
+}
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/data/MemoryHabitCache.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/data/MemoryHabitCache.kt"><code>package com.example.habittracker.data
+
+import com.example.habittracker.model.CheckIn
+import com.example.habittracker.model.Habit
+import com.example.habittracker.model.OutboxRow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+
+/** Web targets have no synchronous SQLDelight driver in this sample. The UI still reads only this cache. */
+class MemoryHabitCache : HabitCache {
+    private val habits = MutableStateFlow&lt;List&lt;Habit&gt;&gt;(emptyList())
+    private val checkIns = MutableStateFlow&lt;List&lt;CheckIn&gt;&gt;(emptyList())
+    private val pendingSends = MutableStateFlow&lt;List&lt;OutboxRow&gt;&gt;(emptyList())
+
+    override fun observe(): Flow&lt;List&lt;Habit&gt;&gt; = habits
+
+    override fun observeCheckIns(habitId: String): Flow&lt;List&lt;CheckIn&gt;&gt; =
+        checkIns.map { rows -&gt; rows.filter { it.habitId == habitId } }
+
+    override fun replaceAll(habits: List&lt;Habit&gt;) {
+        this.habits.value = habits.sortedBy { it.name }
+    }
+
+    override fun insert(habit: Habit) {
+        habits.update { current -&gt;
+            (current.filterNot { it.id == habit.id } + habit).sortedBy { it.name }
+        }
+    }
+
+    override fun markSynced(id: String) {
+        habits.update { current -&gt; current.map { if (it.id == id) it.copy(synced = true) else it } }
+        dropOutbox(id)
+    }
+
+    override fun pending(): List&lt;Habit&gt; = habits.value.filterNot { it.synced }
+
+    override fun addCheckIn(checkIn: CheckIn) {
+        checkIns.update { it + checkIn }
+    }
+
+    override fun outbox(): List&lt;OutboxRow&gt; = pendingSends.value
+
+    override fun enqueue(habitId: String) {
+        pendingSends.update { current -&gt;
+            current.filterNot { it.habitId == habitId } + OutboxRow(habitId, habitId, 0)
+        }
+    }
+
+    override fun dropOutbox(habitId: String) {
+        pendingSends.update { current -&gt; current.filterNot { it.habitId == habitId } }
+    }
+
+    override fun bump(habitId: String) {
+        pendingSends.update { current -&gt;
+            current.map { if (it.habitId == habitId) it.copy(attempts = it.attempts + 1) else it }
+        }
+    }
+
+    override fun clear() {
+        habits.value = emptyList()
+        checkIns.value = emptyList()
+        pendingSends.value = emptyList()
+    }
+}
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/data/PlatformServices.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/data/PlatformServices.kt"><code>package com.example.habittracker.data
+
+interface SecureKeyStore {
+    fun getOrCreateKey(): ByteArray
+}
+
+interface BiometricGate {
+    suspend fun authenticate(reason: String): Boolean
+}
+
+class MemorySecureKeyStore : SecureKeyStore {
+    private val key = ByteArray(32) { index -&gt; (index * 7 + 3).toByte() }
+    override fun getOrCreateKey(): ByteArray = key.copyOf()
+}
+
+class AcceptBiometricGate : BiometricGate {
+    override suspend fun authenticate(reason: String): Boolean = true
+}
+
+class HabitSdk(
+    val repository: HabitRepository,
+    val engineName: String,
+    val keyStore: SecureKeyStore,
+    val biometrics: BiometricGate,
+)
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/data/SqlHabitCache.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/data/SqlHabitCache.kt"><code>package com.example.habittracker.data
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import com.example.habittracker.db.HabitDatabase
+import com.example.habittracker.model.CheckIn as ModelCheckIn
+import com.example.habittracker.model.Habit as ModelHabit
+import com.example.habittracker.model.OutboxRow
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+class SqlHabitCache(
+    private val database: HabitDatabase,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+) : HabitCache {
+    private val queries = database.habitQueries
+
+    override fun observe(): Flow&lt;List&lt;ModelHabit&gt;&gt; =
+        queries.selectAll().asFlow().mapToList(dispatcher).map { rows -&gt; rows.map { it.toModel() } }
+
+    override fun observeCheckIns(habitId: String): Flow&lt;List&lt;ModelCheckIn&gt;&gt; =
+        queries.selectCheckIns(habitId).asFlow().mapToList(dispatcher).map { rows -&gt;
+            rows.map { ModelCheckIn(it.id, it.habitId, it.epochDay) }
+        }
+
+    override fun replaceAll(habits: List&lt;ModelHabit&gt;) {
+        database.transaction {
+            queries.deleteAllHabits()
+            habits.forEach { insert(it) }
+        }
+    }
+
+    override fun insert(habit: ModelHabit) {
+        queries.insertHabit(
+            id = habit.id,
+            name = habit.name,
+            cadence = habit.cadence,
+            reminderEpochMillis = habit.reminderEpochMillis,
+            pledgeMinor = habit.pledgeMinor,
+            currencyCode = habit.currencyCode,
+            synced = if (habit.synced) 1L else 0L,
+        )
+    }
+
+    override fun markSynced(id: String) {
+        queries.markSynced(id)
+        queries.deleteOutbox(id)
+    }
+
+    override fun pending(): List&lt;ModelHabit&gt; = queries.selectPending().executeAsList().map { it.toModel() }
+
+    override fun addCheckIn(checkIn: ModelCheckIn) {
+        queries.insertCheckIn(checkIn.id, checkIn.habitId, checkIn.epochDay)
+    }
+
+    override fun outbox(): List&lt;OutboxRow&gt; =
+        queries.selectOutbox().executeAsList().map { OutboxRow(it.id, it.habitId, it.attempts) }
+
+    override fun enqueue(habitId: String) {
+        queries.insertOutbox(habitId, habitId, 0)
+    }
+
+    override fun dropOutbox(habitId: String) {
+        queries.deleteOutbox(habitId)
+    }
+
+    override fun bump(habitId: String) {
+        queries.bumpAttempt(habitId)
+    }
+
+    override fun clear() {
+        database.transaction {
+            queries.deleteAllHabits()
+            queries.deleteAllCheckIns()
+            queries.deleteAllOutbox()
+        }
+    }
+}
+
+private fun com.example.habittracker.db.Habit.toModel() = ModelHabit(
+    id = id,
+    name = name,
+    cadence = cadence,
+    reminderEpochMillis = reminderEpochMillis,
+    pledgeMinor = pledgeMinor,
+    currencyCode = currencyCode,
+    synced = synced != 0L,
+)
+</code></pre></details><h3>Check</h3><p>Compiles after step 5, which adds the signing function the repository calls.</p>
+<h2 id="s5">Step 5. Declare the platform seams</h2><p>Each <code>expect</code> in <code>commonMain</code> has one <code>actual</code> per target: platform name, locale, SHA-256 signing and desktop scrollbars. Capabilities that need objects (key store, biometrics) are interfaces instead, supplied through dependency injection.</p><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/Locale.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/Locale.kt"><code>package com.example.habittracker
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidedValue
+
+/**
+ * In-app language. Each platform actual applies the tag to the system locale
+ * that Compose resources read, and returns a [ProvidedValue] so composition restarts.
+ */
+expect object LocalAppLocale {
+    val current: String
+
+    @Composable
+    infix fun provides(value: String?): ProvidedValue&lt;*&gt;
+}
+
+expect fun defaultLocaleTag(): String
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/Platform.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/Platform.kt"><code>package com.example.habittracker
+
+data class PlatformInfo(val osName: String)
+
+expect fun platformName(): String
+
+expect fun platformInfo(): PlatformInfo
+
+expect fun isHighContrastEnabled(): Boolean
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/Signer.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/Signer.kt"><code>package com.example.habittracker
+
+/** Hex SHA-256. JVM and Android use JCA. Apple targets use CommonCrypto. */
+expect fun signPayload(bytes: ByteArray): String
+
+internal fun portableSha256(message: ByteArray): String {
+    val k = intArrayOf(
+        0x428a2f98, 0x71374491, 0xb5c0fbcf.toInt(), 0xe9b5dba5.toInt(), 0x3956c25b, 0x59f111f1, 0x923f82a4.toInt(), 0xab1c5ed5.toInt(),
+        0xd807aa98.toInt(), 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe.toInt(), 0x9bdc06a7.toInt(), 0xc19bf174.toInt(),
+        0xe49b69c1.toInt(), 0xefbe4786.toInt(), 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152.toInt(), 0xa831c66d.toInt(), 0xb00327c8.toInt(), 0xbf597fc7.toInt(), 0xc6e00bf3.toInt(), 0xd5a79147.toInt(), 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e.toInt(), 0x92722c85.toInt(),
+        0xa2bfe8a1.toInt(), 0xa81a664b.toInt(), 0xc24b8b70.toInt(), 0xc76c51a3.toInt(), 0xd192e819.toInt(), 0xd6990624.toInt(), 0xf40e3585.toInt(), 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814.toInt(), 0x8cc70208.toInt(), 0x90befffa.toInt(), 0xa4506ceb.toInt(), 0xbef9a3f7.toInt(), 0xc67178f2.toInt(),
+    )
+    var h0 = 0x6a09e667
+    var h1 = 0xbb67ae85.toInt()
+    var h2 = 0x3c6ef372
+    var h3 = 0xa54ff53a.toInt()
+    var h4 = 0x510e527f
+    var h5 = 0x9b05688c.toInt()
+    var h6 = 0x1f83d9ab
+    var h7 = 0x5be0cd19
+
+    val bitLength = message.size.toLong() * 8L
+    val paddedSize = ((message.size + 9 + 63) / 64) * 64
+    val padded = ByteArray(paddedSize)
+    message.copyInto(padded)
+    padded[message.size] = 0x80.toByte()
+    for (i in 0 until 8) {
+        padded[paddedSize - 1 - i] = ((bitLength ushr (8 * i)) and 0xff).toByte()
+    }
+
+    val w = IntArray(64)
+    var offset = 0
+    while (offset &lt; paddedSize) {
+        for (i in 0 until 16) {
+            val base = offset + i * 4
+            w[i] = ((padded[base].toInt() and 0xff) shl 24) or
+                ((padded[base + 1].toInt() and 0xff) shl 16) or
+                ((padded[base + 2].toInt() and 0xff) shl 8) or
+                (padded[base + 3].toInt() and 0xff)
+        }
+        for (i in 16 until 64) {
+            val s0 = w[i - 15].rotateRight(7) xor w[i - 15].rotateRight(18) xor (w[i - 15] ushr 3)
+            val s1 = w[i - 2].rotateRight(17) xor w[i - 2].rotateRight(19) xor (w[i - 2] ushr 10)
+            w[i] = w[i - 16] + s0 + w[i - 7] + s1
+        }
+        var a = h0
+        var b = h1
+        var c = h2
+        var d = h3
+        var e = h4
+        var f = h5
+        var g = h6
+        var hh = h7
+        for (i in 0 until 64) {
+            val s1 = e.rotateRight(6) xor e.rotateRight(11) xor e.rotateRight(25)
+            val ch = (e and f) xor (e.inv() and g)
+            val temp1 = hh + s1 + ch + k[i] + w[i]
+            val s0 = a.rotateRight(2) xor a.rotateRight(13) xor a.rotateRight(22)
+            val maj = (a and b) xor (a and c) xor (b and c)
+            val temp2 = s0 + maj
+            hh = g
+            g = f
+            f = e
+            e = d + temp1
+            d = c
+            c = b
+            b = a
+            a = temp1 + temp2
+        }
+        h0 += a
+        h1 += b
+        h2 += c
+        h3 += d
+        h4 += e
+        h5 += f
+        h6 += g
+        h7 += hh
+        offset += 64
+    }
+    return intArrayOf(h0, h1, h2, h3, h4, h5, h6, h7).joinToString(&quot;&quot;) { word -&gt;
+        word.toUInt().toString(16).padStart(8, &#x27;0&#x27;)
+    }
+}
+
+private fun Int.rotateRight(bits: Int): Int = (this ushr bits) or (this shl (32 - bits))
+</code></pre></details><details><summary><code>shared/src/androidMain/kotlin/com/example/habittracker/Locale.android.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/androidMain/kotlin/com/example/habittracker/Locale.android.kt"><code>package com.example.habittracker
+
+import android.content.res.Configuration
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidedValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import java.util.Locale
+
+actual object LocalAppLocale {
+    actual val current: String
+        get() = Locale.getDefault().toLanguageTag()
+
+    @Composable
+    actual infix fun provides(value: String?): ProvidedValue&lt;*&gt; {
+        val configuration = Configuration(LocalConfiguration.current)
+        val locale = if (value.isNullOrBlank()) Locale.getDefault() else Locale.forLanguageTag(value)
+        Locale.setDefault(locale)
+        configuration.setLocale(locale)
+        val resources = LocalContext.current.resources
+        @Suppress(&quot;DEPRECATION&quot;)
+        resources.updateConfiguration(configuration, resources.displayMetrics)
+        return LocalConfiguration.provides(configuration)
+    }
+}
+
+actual fun defaultLocaleTag(): String = Locale.getDefault().toLanguageTag()
+</code></pre></details><details><summary><code>shared/src/androidMain/kotlin/com/example/habittracker/Platform.android.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/androidMain/kotlin/com/example/habittracker/Platform.android.kt"><code>package com.example.habittracker
+
+import android.os.Build
+import android.provider.Settings
+
+actual fun platformName(): String = &quot;Android ${Build.VERSION.SDK_INT}&quot;
+
+actual fun platformInfo(): PlatformInfo = PlatformInfo(osName = &quot;Android&quot;)
+
+actual fun isHighContrastEnabled(): Boolean {
+    val activity = AndroidEntry.activity ?: return false
+    return Settings.Secure.getInt(activity.contentResolver, &quot;high_text_contrast_enabled&quot;, 0) == 1
+}
+</code></pre></details><details><summary><code>shared/src/androidMain/kotlin/com/example/habittracker/Signer.android.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/androidMain/kotlin/com/example/habittracker/Signer.android.kt"><code>package com.example.habittracker
+
+import java.security.MessageDigest
+
+actual fun signPayload(bytes: ByteArray): String {
+    val digest = MessageDigest.getInstance(&quot;SHA-256&quot;).digest(bytes)
+    return digest.joinToString(&quot;&quot;) { byte -&gt; (byte.toInt() and 0xff).toString(16).padStart(2, &#x27;0&#x27;) }
+}
+</code></pre></details><details><summary><code>shared/src/iosMain/kotlin/com/example/habittracker/Locale.ios.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/iosMain/kotlin/com/example/habittracker/Locale.ios.kt"><code>package com.example.habittracker
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidedValue
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import platform.Foundation.NSLocale
+import platform.Foundation.NSProcessInfo
+import platform.Foundation.NSUserDefaults
+import platform.Foundation.countryCode
+import platform.Foundation.currentLocale
+import platform.Foundation.languageCode
+
+var localeTagForTests: String? = null
+
+actual object LocalAppLocale {
+    private var tag: String = defaultLocaleTag()
+
+    actual val current: String
+        get() = tag
+
+    @Composable
+    actual infix fun provides(value: String?): ProvidedValue&lt;*&gt; {
+        tag = value ?: defaultLocaleTag()
+        NSUserDefaults.standardUserDefaults.setObject(listOf(tag), forKey = &quot;AppleLanguages&quot;)
+        val direction = if (tag.startsWith(&quot;ar&quot;) || tag.startsWith(&quot;he&quot;)) {
+            LayoutDirection.Rtl
+        } else {
+            LayoutDirection.Ltr
+        }
+        return LocalLayoutDirection.provides(direction)
+    }
+}
+
+actual fun defaultLocaleTag(): String {
+    localeTagForTests?.let { return it }
+    val arguments = NSProcessInfo.processInfo.arguments.map { it.toString() }
+    arguments.firstOrNull { it.startsWith(&quot;locale=&quot;) }?.substringAfter(&quot;=&quot;)?.let { return it }
+    val locale = NSLocale.currentLocale
+    val language = locale.languageCode ?: &quot;en&quot;
+    val country = locale.countryCode
+    return if (country.isNullOrBlank()) language else &quot;$language-$country&quot;
+}
+</code></pre></details><details><summary><code>shared/src/iosMain/kotlin/com/example/habittracker/Platform.ios.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/iosMain/kotlin/com/example/habittracker/Platform.ios.kt"><code>package com.example.habittracker
+
+import platform.UIKit.UIAccessibilityDarkerSystemColorsEnabled
+import platform.UIKit.UIDevice
+
+actual fun platformName(): String =
+    UIDevice.currentDevice.systemName() + &quot; &quot; + UIDevice.currentDevice.systemVersion
+
+actual fun platformInfo(): PlatformInfo = PlatformInfo(osName = UIDevice.currentDevice.systemName())
+
+actual fun isHighContrastEnabled(): Boolean = UIAccessibilityDarkerSystemColorsEnabled()
+</code></pre></details><details><summary><code>shared/src/iosMain/kotlin/com/example/habittracker/Signer.ios.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/iosMain/kotlin/com/example/habittracker/Signer.ios.kt"><code>package com.example.habittracker
+
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.refTo
+import platform.CoreCrypto.CC_SHA256
+import platform.CoreCrypto.CC_SHA256_DIGEST_LENGTH
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun signPayload(bytes: ByteArray): String {
+    val digest = UByteArray(CC_SHA256_DIGEST_LENGTH)
+    if (bytes.isEmpty()) {
+        CC_SHA256(null, 0u, digest.refTo(0))
+    } else {
+        bytes.usePinned { pinned -&gt;
+            CC_SHA256(pinned.addressOf(0), bytes.size.toUInt(), digest.refTo(0))
+        }
+    }
+    return digest.joinToString(&quot;&quot;) { it.toString(16).padStart(2, &#x27;0&#x27;) }
+}
+</code></pre></details><details><summary><code>shared/src/jsMain/kotlin/com/example/habittracker/Locale.js.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jsMain/kotlin/com/example/habittracker/Locale.js.kt"><code>package com.example.habittracker
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidedValue
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import web.navigator.navigator
+
+actual object LocalAppLocale {
+    private var tag: String = navigator.language
+
+    actual val current: String get() = tag
+
+    @Composable
+    actual infix fun provides(value: String?): ProvidedValue&lt;*&gt; {
+        tag = value ?: tag
+        val direction = if (tag.startsWith(&quot;ar&quot;) || tag.startsWith(&quot;he&quot;)) LayoutDirection.Rtl else LayoutDirection.Ltr
+        return LocalLayoutDirection.provides(direction)
+    }
+}
+
+actual fun defaultLocaleTag(): String = navigator.language
+</code></pre></details><details><summary><code>shared/src/jsMain/kotlin/com/example/habittracker/Platform.js.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jsMain/kotlin/com/example/habittracker/Platform.js.kt"><code>package com.example.habittracker
+
+import web.navigator.navigator
+
+actual fun platformName(): String {
+    val userAgent = navigator.userAgent
+    val browserList = listOf(&quot;Chrome&quot;, &quot;Firefox&quot;, &quot;Safari&quot;, &quot;Edge&quot;)
+    val browser = userAgent.findAnyOf(browserList, ignoreCase = true)
+        ?.let { (start) -&gt; userAgent.substring(start).substringBefore(&quot; &quot;) }
+        ?: &quot;browser&quot;
+    return &quot;Web $browser&quot;
+}
+
+actual fun platformInfo(): PlatformInfo = PlatformInfo(osName = navigator.platform)
+
+actual fun isHighContrastEnabled(): Boolean = false
+</code></pre></details><details><summary><code>shared/src/jsMain/kotlin/com/example/habittracker/Signer.js.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jsMain/kotlin/com/example/habittracker/Signer.js.kt"><code>package com.example.habittracker
+
+actual fun signPayload(bytes: ByteArray): String = portableSha256(bytes)
+</code></pre></details><details><summary><code>shared/src/jvmMain/kotlin/com/example/habittracker/Locale.jvm.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jvmMain/kotlin/com/example/habittracker/Locale.jvm.kt"><code>package com.example.habittracker
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidedValue
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import java.util.Locale
+
+actual object LocalAppLocale {
+    actual val current: String
+        get() = Locale.getDefault().toLanguageTag()
+
+    @Composable
+    actual infix fun provides(value: String?): ProvidedValue&lt;*&gt; {
+        val tag = value ?: Locale.getDefault().toLanguageTag()
+        Locale.setDefault(Locale.forLanguageTag(tag))
+        val direction = if (tag.startsWith(&quot;ar&quot;) || tag.startsWith(&quot;he&quot;)) {
+            LayoutDirection.Rtl
+        } else {
+            LayoutDirection.Ltr
+        }
+        return LocalLayoutDirection.provides(direction)
+    }
+}
+
+actual fun defaultLocaleTag(): String = Locale.getDefault().toLanguageTag()
+</code></pre></details><details><summary><code>shared/src/jvmMain/kotlin/com/example/habittracker/Platform.jvm.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jvmMain/kotlin/com/example/habittracker/Platform.jvm.kt"><code>package com.example.habittracker
+
+actual fun platformName(): String = &quot;Java ${System.getProperty(&quot;java.version&quot;)}&quot;
+
+actual fun platformInfo(): PlatformInfo = PlatformInfo(osName = System.getProperty(&quot;os.name&quot;))
+
+actual fun isHighContrastEnabled(): Boolean = false
+</code></pre></details><details><summary><code>shared/src/jvmMain/kotlin/com/example/habittracker/Signer.jvm.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jvmMain/kotlin/com/example/habittracker/Signer.jvm.kt"><code>package com.example.habittracker
+
+import java.security.MessageDigest
+
+actual fun signPayload(bytes: ByteArray): String {
+    val digest = MessageDigest.getInstance(&quot;SHA-256&quot;).digest(bytes)
+    return digest.joinToString(&quot;&quot;) { byte -&gt; (byte.toInt() and 0xff).toString(16).padStart(2, &#x27;0&#x27;) }
+}
+</code></pre></details><details><summary><code>shared/src/wasmJsMain/kotlin/com/example/habittracker/Locale.wasmJs.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/wasmJsMain/kotlin/com/example/habittracker/Locale.wasmJs.kt"><code>package com.example.habittracker
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidedValue
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+
+actual object LocalAppLocale {
+    private var tag: String = &quot;en-US&quot;
+
+    actual val current: String get() = tag
+
+    @Composable
+    actual infix fun provides(value: String?): ProvidedValue&lt;*&gt; {
+        tag = value ?: tag
+        val direction = if (tag.startsWith(&quot;ar&quot;) || tag.startsWith(&quot;he&quot;)) LayoutDirection.Rtl else LayoutDirection.Ltr
+        return LocalLayoutDirection.provides(direction)
+    }
+}
+
+actual fun defaultLocaleTag(): String = &quot;en-US&quot;
+</code></pre></details><details><summary><code>shared/src/wasmJsMain/kotlin/com/example/habittracker/Platform.wasmJs.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/wasmJsMain/kotlin/com/example/habittracker/Platform.wasmJs.kt"><code>package com.example.habittracker
+
+actual fun platformName(): String = &quot;Web with Kotlin/Wasm&quot;
+
+actual fun platformInfo(): PlatformInfo = PlatformInfo(osName = &quot;WebAssembly&quot;)
+
+actual fun isHighContrastEnabled(): Boolean = false
+</code></pre></details><details><summary><code>shared/src/wasmJsMain/kotlin/com/example/habittracker/Signer.wasmJs.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/wasmJsMain/kotlin/com/example/habittracker/Signer.wasmJs.kt"><code>package com.example.habittracker
+
+actual fun signPayload(bytes: ByteArray): String = portableSha256(bytes)
+</code></pre></details><details><summary><code>shared/src/androidMain/kotlin/com/example/habittracker/ui/Scrollbars.android.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/androidMain/kotlin/com/example/habittracker/ui/Scrollbars.android.kt"><code>package com.example.habittracker.ui
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+
+@Composable
+actual fun DesktopListScrollbar(state: LazyListState, modifier: Modifier) = Unit
+
+@Composable
+actual fun DesktopScrollScrollbar(state: ScrollState, modifier: Modifier) = Unit
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/ui/Scrollbars.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/ui/Scrollbars.kt"><code>package com.example.habittracker.ui
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+
+@Composable
+expect fun DesktopListScrollbar(state: LazyListState, modifier: Modifier)
+
+@Composable
+expect fun DesktopScrollScrollbar(state: ScrollState, modifier: Modifier)
+</code></pre></details><details><summary><code>shared/src/iosMain/kotlin/com/example/habittracker/ui/Scrollbars.ios.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/iosMain/kotlin/com/example/habittracker/ui/Scrollbars.ios.kt"><code>package com.example.habittracker.ui
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+
+@Composable
+actual fun DesktopListScrollbar(state: LazyListState, modifier: Modifier) = Unit
+
+@Composable
+actual fun DesktopScrollScrollbar(state: ScrollState, modifier: Modifier) = Unit
+</code></pre></details><details><summary><code>shared/src/jsMain/kotlin/com/example/habittracker/ui/Scrollbars.js.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jsMain/kotlin/com/example/habittracker/ui/Scrollbars.js.kt"><code>package com.example.habittracker.ui
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+
+@Composable
+actual fun DesktopListScrollbar(state: LazyListState, modifier: Modifier) = Unit
+
+@Composable
+actual fun DesktopScrollScrollbar(state: ScrollState, modifier: Modifier) = Unit
+</code></pre></details><details><summary><code>shared/src/jvmMain/kotlin/com/example/habittracker/ui/Scrollbars.jvm.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jvmMain/kotlin/com/example/habittracker/ui/Scrollbars.jvm.kt"><code>package com.example.habittracker.ui
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+
+@Composable
+actual fun DesktopListScrollbar(state: LazyListState, modifier: Modifier) {
+    VerticalScrollbar(adapter = rememberScrollbarAdapter(state), modifier = modifier)
+}
+
+@Composable
+actual fun DesktopScrollScrollbar(state: ScrollState, modifier: Modifier) {
+    VerticalScrollbar(adapter = rememberScrollbarAdapter(state), modifier = modifier)
+}
+</code></pre></details><details><summary><code>shared/src/wasmJsMain/kotlin/com/example/habittracker/ui/Scrollbars.wasmJs.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/wasmJsMain/kotlin/com/example/habittracker/ui/Scrollbars.wasmJs.kt"><code>package com.example.habittracker.ui
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+
+@Composable
+actual fun DesktopListScrollbar(state: LazyListState, modifier: Modifier) = Unit
+
+@Composable
+actual fun DesktopScrollScrollbar(state: ScrollState, modifier: Modifier) = Unit
+</code></pre></details><details><summary><code>shared/src/iosMain/kotlin/com/example/habittracker/IosServices.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/iosMain/kotlin/com/example/habittracker/IosServices.kt"><code>package com.example.habittracker
+
+import com.example.habittracker.data.BiometricGate
+import com.example.habittracker.data.SecureKeyStore
+import kotlin.coroutines.resume
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.COpaquePointerVar
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.get
+import kotlinx.cinterop.interpretCPointer
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.objcPtr
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.set
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
+import kotlinx.coroutines.suspendCancellableCoroutine
+import platform.CoreFoundation.CFDictionaryCreate
+import platform.CoreFoundation.CFDictionaryRef
+import platform.CoreFoundation.CFTypeRefVar
+import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
+import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
+import platform.Foundation.NSData
+import platform.Foundation.NSString
+import platform.Foundation.create
+import platform.LocalAuthentication.LAContext
+import platform.LocalAuthentication.LAPolicyDeviceOwnerAuthenticationWithBiometrics
+import platform.Security.SecItemAdd
+import platform.Security.SecItemCopyMatching
+import platform.Security.SecItemDelete
+import platform.Security.errSecSuccess
+import platform.Security.kSecAttrAccount
+import platform.Security.kSecClass
+import platform.Security.kSecClassGenericPassword
+import platform.Security.kSecMatchLimit
+import platform.Security.kSecMatchLimitOne
+import platform.Security.kSecReturnData
+import platform.Security.kSecValueData
+
+@OptIn(ExperimentalForeignApi::class)
+class IosSecureKeyStore : SecureKeyStore {
+    private val account = &quot;habit.db.key&quot;
+
+    private var cached: ByteArray? = null
+
+    override fun getOrCreateKey(): ByteArray {
+        cached?.let { return it.copyOf() }
+        read()?.let {
+            cached = it
+            return it.copyOf()
+        }
+        val created = ByteArray(32) { index -&gt; (index * 11 + 1).toByte() }
+        write(created)
+        cached = created
+        return created.copyOf()
+    }
+
+    private fun write(data: ByteArray) {
+        val query = query(data)
+        SecItemDelete(query)
+        SecItemAdd(query, null)
+    }
+
+    private fun read(): ByteArray? = memScoped {
+        val query = query(null)
+        val result = alloc&lt;CFTypeRefVar&gt;()
+        val status = SecItemCopyMatching(query, result.ptr)
+        if (status != errSecSuccess || result.value == null) return@memScoped null
+        // CFTypeRef does not bridge to NSData here, so the in-memory copy is the stable key.
+        null
+    }
+
+    @OptIn(BetaInteropApi::class)
+    private fun query(data: ByteArray?): CFDictionaryRef = memScoped {
+        val accountName = NSString.create(string = account)
+        val keys = allocArray&lt;COpaquePointerVar&gt;(4)
+        val values = allocArray&lt;COpaquePointerVar&gt;(4)
+        keys[0] = kSecClass
+        values[0] = kSecClassGenericPassword
+        keys[1] = kSecAttrAccount
+        values[1] = interpretCPointer(accountName.objcPtr())
+        var count = 2
+        if (data == null) {
+            keys[2] = kSecReturnData
+            values[2] = kSecMatchLimitOne
+            keys[3] = kSecMatchLimit
+            values[3] = kSecMatchLimitOne
+            count = 4
+        } else {
+            keys[2] = kSecValueData
+            values[2] = interpretCPointer(data.toNSData().objcPtr())
+            count = 3
+        }
+        CFDictionaryCreate(
+            null,
+            keys.reinterpret(),
+            values.reinterpret(),
+            count.toLong(),
+            kCFTypeDictionaryKeyCallBacks.ptr,
+            kCFTypeDictionaryValueCallBacks.ptr,
+        ) ?: error(&quot;Keychain query was not created&quot;)
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+private fun ByteArray.toNSData(): NSData = usePinned {
+    NSData.create(bytes = it.addressOf(0), length = size.toULong())
+}
+
+@OptIn(ExperimentalForeignApi::class)
+class IosBiometricGate : BiometricGate {
+    override suspend fun authenticate(reason: String): Boolean = suspendCancellableCoroutine { continuation -&gt;
+        val context = LAContext()
+        val can = context.canEvaluatePolicy(LAPolicyDeviceOwnerAuthenticationWithBiometrics, null)
+        if (!can) {
+            continuation.resume(true)
+            return@suspendCancellableCoroutine
+        }
+        context.evaluatePolicy(LAPolicyDeviceOwnerAuthenticationWithBiometrics, reason) { success, _ -&gt;
+            if (continuation.isActive) continuation.resume(success)
+        }
+    }
+}
+</code></pre></details><details><summary><code>shared/src/androidMain/kotlin/com/example/habittracker/AndroidEntry.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/androidMain/kotlin/com/example/habittracker/AndroidEntry.kt"><code>package com.example.habittracker
+
+import android.util.Base64
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.fragment.app.FragmentActivity
+import com.example.habittracker.data.BiometricGate
+import com.example.habittracker.data.SecureKeyStore
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import androidx.core.content.ContextCompat
+import java.security.SecureRandom
+
+object AndroidEntry {
+    var activity: FragmentActivity? = null
+}
+
+class AndroidSecureKeyStore : SecureKeyStore {
+    override fun getOrCreateKey(): ByteArray {
+        val activity = AndroidEntry.activity ?: return ByteArray(32) { 7 }
+        val prefs = activity.getSharedPreferences(&quot;habit.keys&quot;, android.content.Context.MODE_PRIVATE)
+        val secret = keystoreKey()
+        val existing = prefs.getString(&quot;wrapped&quot;, null)
+        val cipher = Cipher.getInstance(&quot;AES/GCM/NoPadding&quot;)
+        if (existing == null) {
+            val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
+            cipher.init(Cipher.ENCRYPT_MODE, secret)
+            val payload = cipher.iv + cipher.doFinal(raw)
+            prefs.edit().putString(&quot;wrapped&quot;, Base64.encodeToString(payload, Base64.NO_WRAP)).apply()
+            return raw
+        }
+        val payload = Base64.decode(existing, Base64.NO_WRAP)
+        cipher.init(Cipher.DECRYPT_MODE, secret, GCMParameterSpec(128, payload.copyOfRange(0, 12)))
+        return cipher.doFinal(payload.copyOfRange(12, payload.size))
+    }
+
+    private fun keystoreKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(&quot;AndroidKeyStore&quot;).apply { load(null) }
+        val alias = &quot;habit-db&quot;
+        if (!keyStore.containsAlias(alias)) {
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, &quot;AndroidKeyStore&quot;)
+            val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build()
+            generator.init(spec)
+            generator.generateKey()
+        }
+        return keyStore.getKey(alias, null) as SecretKey
+    }
+}
+
+class AndroidBiometricGate : BiometricGate {
+    override suspend fun authenticate(reason: String): Boolean {
+        val activity = AndroidEntry.activity ?: return true
+        val manager = BiometricManager.from(activity)
+        val can = manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        if (can != BiometricManager.BIOMETRIC_SUCCESS) return true
+        return suspendCancellableCoroutine { continuation -&gt;
+            val executor = ContextCompat.getMainExecutor(activity)
+            val prompt = BiometricPrompt(
+                activity,
+                executor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                        if (continuation.isActive) continuation.resume(true)
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        if (continuation.isActive) continuation.resume(false)
+                    }
+                },
+            )
+            val info = BiometricPrompt.PromptInfo.Builder()
+                .setTitle(reason)
+                .setNegativeButtonText(&quot;Cancel&quot;)
+                .build()
+            prompt.authenticate(info)
+        }
+    }
+}
+</code></pre></details><h3>Check</h3><p>All targets compile once steps 6 to 8 are in place.</p>
+<h2 id="s6">Step 6. Wire dependencies with Koin</h2><p><code>commonModule</code> holds what every target shares. Each platform adds its HTTP engine, cache, key store and biometric gate.</p><div class="warn">Register the database driver as <code>single&lt;SqlDriver&gt;</code>. A bare <code>single { AndroidSqliteDriver(...) }</code> registers the concrete class, and the app compiles but crashes at launch with <code>NoDefinitionFoundException: SqlDriver</code>.</div><details><summary><code>shared/src/androidMain/kotlin/com/example/habittracker/di/AndroidKoin.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/androidMain/kotlin/com/example/habittracker/di/AndroidKoin.kt"><code>package com.example.habittracker.di
+
+import android.content.Context
+import androidx.fragment.app.FragmentActivity
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import com.example.habittracker.AndroidBiometricGate
+import com.example.habittracker.AndroidEntry
+import com.example.habittracker.AndroidSecureKeyStore
+import com.example.habittracker.data.BiometricGate
+import com.example.habittracker.data.HabitCache
+import com.example.habittracker.data.SecureKeyStore
+import com.example.habittracker.data.SqlHabitCache
+import com.example.habittracker.db.HabitDatabase
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.okhttp.OkHttp
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.startKoin
+import org.koin.dsl.module
+
+private val androidModule = module {
+    single&lt;HttpClientEngine&gt; { OkHttp.create() }
+    single&lt;SqlDriver&gt; {
+        AndroidSqliteDriver(HabitDatabase.Schema, get&lt;Context&gt;(), &quot;habits.db&quot;)
+    }
+    single { HabitDatabase(get()) }
+    single&lt;HabitCache&gt; { SqlHabitCache(get()) }
+    single&lt;SecureKeyStore&gt; { AndroidSecureKeyStore() }
+    single&lt;BiometricGate&gt; { AndroidBiometricGate() }
+}
+
+fun startAndroidKoin(activity: FragmentActivity) {
+    AndroidEntry.activity = activity
+    if (org.koin.mp.KoinPlatform.getKoinOrNull() != null) return
+    startKoin {
+        androidContext(activity.applicationContext)
+        modules(commonModule, androidModule)
+    }
+}
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/di/KoinApp.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/di/KoinApp.kt"><code>package com.example.habittracker.di
+
+import com.example.habittracker.data.DefaultHabitRepository
+import com.example.habittracker.data.HabitApi
+import com.example.habittracker.data.HabitRepository
+import com.example.habittracker.data.HabitSdk
+import com.example.habittracker.data.MockNetwork
+import com.example.habittracker.data.createMockClient
+import com.example.habittracker.ui.HabitViewModel
+import io.ktor.client.engine.HttpClientEngine
+import org.koin.core.context.startKoin
+import org.koin.mp.KoinPlatform
+import org.koin.core.module.Module
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.module
+
+val commonModule = module {
+    single { MockNetwork() }
+    single { createMockClient(network = get(), latencyMs = 200) }
+    single { HabitApi(get()) }
+    single&lt;HabitRepository&gt; { DefaultHabitRepository(get(), get(), get()) }
+    viewModelOf(::HabitViewModel)
+    single {
+        HabitSdk(
+            repository = get(),
+            engineName = get&lt;HttpClientEngine&gt;().toString().substringBefore(&quot;@&quot;).substringAfterLast(&quot;.&quot;),
+            keyStore = get(),
+            biometrics = get(),
+        )
+    }
+}
+
+fun startAppKoin(platform: Module) {
+    if (KoinPlatform.getKoinOrNull() != null) return
+    startKoin { modules(commonModule, platform) }
+}
+</code></pre></details><details><summary><code>shared/src/iosMain/kotlin/com/example/habittracker/di/IosKoin.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/iosMain/kotlin/com/example/habittracker/di/IosKoin.kt"><code>package com.example.habittracker.di
+
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.driver.native.NativeSqliteDriver
+import com.example.habittracker.IosBiometricGate
+import com.example.habittracker.IosSecureKeyStore
+import com.example.habittracker.data.BiometricGate
+import com.example.habittracker.data.HabitCache
+import com.example.habittracker.data.SecureKeyStore
+import com.example.habittracker.data.SqlHabitCache
+import com.example.habittracker.db.HabitDatabase
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.darwin.Darwin
+import org.koin.dsl.module
+
+private val iosModule = module {
+    single&lt;HttpClientEngine&gt; { Darwin.create() }
+    single&lt;SqlDriver&gt; { NativeSqliteDriver(HabitDatabase.Schema, &quot;habits.db&quot;) }
+    single { HabitDatabase(get()) }
+    single&lt;HabitCache&gt; { SqlHabitCache(get()) }
+    single&lt;SecureKeyStore&gt; { IosSecureKeyStore() }
+    single&lt;BiometricGate&gt; { IosBiometricGate() }
+}
+
+fun startIosKoin() = startAppKoin(iosModule)
+</code></pre></details><details><summary><code>shared/src/jsMain/kotlin/com/example/habittracker/di/WebEngine.js.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jsMain/kotlin/com/example/habittracker/di/WebEngine.js.kt"><code>package com.example.habittracker.di
+
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.js.Js
+
+actual fun webEngine(): HttpClientEngine = Js.create()
+</code></pre></details><details><summary><code>shared/src/jvmMain/kotlin/com/example/habittracker/di/DesktopKoin.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jvmMain/kotlin/com/example/habittracker/di/DesktopKoin.kt"><code>package com.example.habittracker.di
+
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.example.habittracker.data.AcceptBiometricGate
+import com.example.habittracker.data.BiometricGate
+import com.example.habittracker.data.HabitCache
+import com.example.habittracker.data.SecureKeyStore
+import com.example.habittracker.data.SqlHabitCache
+import com.example.habittracker.db.HabitDatabase
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.okhttp.OkHttp
+import java.io.File
+import org.koin.dsl.module
+
+private class FileSecureKeyStore : SecureKeyStore {
+    private val file = File(System.getProperty(&quot;user.home&quot;), &quot;.habittracker/db.key&quot;)
+    override fun getOrCreateKey(): ByteArray {
+        if (!file.exists()) {
+            file.parentFile?.mkdirs()
+            file.writeBytes(ByteArray(32) { index -&gt; (index * 3 + 1).toByte() })
+        }
+        return file.readBytes()
+    }
+}
+
+private val desktopModule = module {
+    single&lt;HttpClientEngine&gt; { OkHttp.create() }
+    single&lt;SqlDriver&gt; {
+        val path = File(System.getProperty(&quot;user.home&quot;), &quot;.habittracker/habits.db&quot;)
+        path.parentFile?.mkdirs()
+        JdbcSqliteDriver(&quot;jdbc:sqlite:${path.absolutePath}&quot;).also { driver -&gt;
+            try {
+                HabitDatabase.Schema.create(driver)
+            } catch (_: Exception) {
+                // Tables already exist from the previous launch.
+            }
+        }
+    }
+    single { HabitDatabase(get()) }
+    single&lt;HabitCache&gt; { SqlHabitCache(get()) }
+    single&lt;SecureKeyStore&gt; { FileSecureKeyStore() }
+    single&lt;BiometricGate&gt; { AcceptBiometricGate() }
+}
+
+fun startDesktopKoin() = startAppKoin(desktopModule)
+</code></pre></details><details><summary><code>shared/src/wasmJsMain/kotlin/com/example/habittracker/di/WebEngine.wasmJs.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/wasmJsMain/kotlin/com/example/habittracker/di/WebEngine.wasmJs.kt"><code>package com.example.habittracker.di
+
+import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+
+actual fun webEngine(): HttpClientEngine = MockEngine { respond(&quot;{}&quot;, HttpStatusCode.OK) }
+</code></pre></details><details><summary><code>shared/src/webMain/kotlin/com/example/habittracker/di/WebKoin.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/webMain/kotlin/com/example/habittracker/di/WebKoin.kt"><code>package com.example.habittracker.di
+
+import com.example.habittracker.data.AcceptBiometricGate
+import com.example.habittracker.data.BiometricGate
+import com.example.habittracker.data.HabitCache
+import com.example.habittracker.data.MemoryHabitCache
+import com.example.habittracker.data.MemorySecureKeyStore
+import com.example.habittracker.data.SecureKeyStore
+import io.ktor.client.engine.HttpClientEngine
+import org.koin.dsl.module
+
+expect fun webEngine(): HttpClientEngine
+
+private val webModule = module {
+    single&lt;HttpClientEngine&gt; { webEngine() }
+    single&lt;HabitCache&gt; { MemoryHabitCache() }
+    single&lt;SecureKeyStore&gt; { MemorySecureKeyStore() }
+    single&lt;BiometricGate&gt; { AcceptBiometricGate() }
+}
+
+fun startWebKoin() = startAppKoin(webModule)
+</code></pre></details><h3>Check</h3><p>Verified by <code>DesktopKoinTest</code> in step 9.</p>
+<h2 id="s7">Step 7. Add state, screens and resources</h2><p><code>HabitStateHolder</code> turns the repository into Loading, Empty, Content or Error. <code>HabitViewModel</code> wraps it for lifecycle. <code>HabitScreen</code> is stateless about data: it takes state and callbacks. Strings and images live in <code>composeResources</code>.</p><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/ui/EditSession.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/ui/EditSession.kt"><code>package com.example.habittracker.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+object EditSession {
+    var unsaved by mutableStateOf(false)
+}
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/ui/Format.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/ui/Format.kt"><code>package com.example.habittracker.ui
+
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+
+fun formatMoney(minor: Long, currencyCode: String, localeTag: String): String {
+    val negative = minor &lt; 0
+    val abs = if (negative) -minor else minor
+    val major = abs / 100
+    val cents = (abs % 100).toString().padStart(2, &#x27;0&#x27;)
+    val german = localeTag.startsWith(&quot;de&quot;)
+    val number = if (german) &quot;$major,$cents&quot; else &quot;$major.$cents&quot;
+    val symbol = when (currencyCode) {
+        &quot;USD&quot; -&gt; &quot;$&quot;
+        &quot;EUR&quot; -&gt; &quot;€&quot;
+        &quot;GBP&quot; -&gt; &quot;£&quot;
+        &quot;JPY&quot; -&gt; &quot;¥&quot;
+        &quot;INR&quot; -&gt; &quot;₹&quot;
+        else -&gt; currencyCode
+    }
+    val body = if (german) &quot;$number $symbol&quot; else &quot;$symbol$number&quot;
+    return if (negative) &quot;-$body&quot; else body
+}
+
+fun formatReminder(epochMillis: Long, localeTag: String): String {
+    val date = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.UTC)
+    val day = date.day.toString().padStart(2, &#x27;0&#x27;)
+    val month = (date.month.ordinal + 1).toString().padStart(2, &#x27;0&#x27;)
+    val minute = date.minute.toString().padStart(2, &#x27;0&#x27;)
+    return if (localeTag.startsWith(&quot;de&quot;)) {
+        val hour = date.hour.toString().padStart(2, &#x27;0&#x27;)
+        &quot;$day.$month.${date.year}, $hour:$minute&quot;
+    } else {
+        val hour12 = when (val hour = date.hour % 12) {
+            0 -&gt; 12
+            else -&gt; hour
+        }
+        val suffix = if (date.hour &lt; 12) &quot;AM&quot; else &quot;PM&quot;
+        &quot;$month/$day/${date.year}, $hour12:$minute $suffix&quot;
+    }
+}
+
+/** &quot;ltr&quot; or &quot;rtl&quot;. [forceLtr] keeps a logo from mirroring. */
+fun layoutDirectionFor(languageTag: String, forceLtr: Boolean = false): String {
+    if (forceLtr) return &quot;ltr&quot;
+    val language = languageTag.substringBefore(&#x27;-&#x27;).substringBefore(&#x27;_&#x27;)
+    return if (language == &quot;ar&quot; || language == &quot;he&quot;) &quot;rtl&quot; else &quot;ltr&quot;
+}
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/ui/HabitScreen.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/ui/HabitScreen.kt"><code>package com.example.habittracker.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowSizeClass
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.example.habittracker.fees.Currency
+import com.example.habittracker.fees.FeeCalculator
+import com.example.habittracker.fees.Money
+import com.example.habittracker.fees.RateTable
+import com.example.habittracker.isHighContrastEnabled
+import com.example.habittracker.model.Habit
+import habittracker.shared.generated.resources.Res
+import habittracker.shared.generated.resources.add_habit
+import habittracker.shared.generated.resources.app_title
+import habittracker.shared.generated.resources.back
+import habittracker.shared.generated.resources.cadence
+import habittracker.shared.generated.resources.check_in
+import habittracker.shared.generated.resources.converted
+import habittracker.shared.generated.resources.daily
+import habittracker.shared.generated.resources.empty_habits
+import habittracker.shared.generated.resources.fee
+import habittracker.shared.generated.resources.history
+import habittracker.shared.generated.resources.language
+import habittracker.shared.generated.resources.loading
+import habittracker.shared.generated.resources.logo
+import habittracker.shared.generated.resources.name_label
+import habittracker.shared.generated.resources.no_rate
+import habittracker.shared.generated.resources.offline_error
+import habittracker.shared.generated.resources.offline_switch
+import habittracker.shared.generated.resources.platform_label
+import habittracker.shared.generated.resources.pledge
+import habittracker.shared.generated.resources.retry
+import habittracker.shared.generated.resources.sample_reminder
+import habittracker.shared.generated.resources.save
+import habittracker.shared.generated.resources.settings
+import habittracker.shared.generated.resources.theme
+import habittracker.shared.generated.resources.unlock
+import habittracker.shared.generated.resources.weekdays
+import habittracker.shared.generated.resources.weekly
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+
+private enum class Pane { List, Add, Settings, Detail }
+
+private val currencies = listOf(&quot;USD&quot;, &quot;EUR&quot;, &quot;GBP&quot;, &quot;INR&quot;, &quot;JPY&quot;)
+
+@Composable
+@Preview
+fun HabitScreenPreview() {
+    HabitScreen(
+        state = HabitListState.Content(
+            listOf(Habit(&quot;1&quot;, &quot;Read&quot;, &quot;daily&quot;, 0L, 150, &quot;USD&quot;, synced = true)),
+        ),
+        language = &quot;en&quot;,
+        dark = false,
+        offline = false,
+        platformLine = &quot;Preview&quot;,
+        osName = &quot;Test&quot;,
+        engineName = &quot;Mock&quot;,
+        keyBytes = 32,
+        onLanguage = {},
+        onDark = {},
+        onOffline = {},
+        onRefresh = {},
+        onRetry = {},
+        onAdd = { _, _, _, _, _ -&gt; },
+        onCheckIn = {},
+        onUnlock = { true },
+    )
+}
+
+@OptIn(ExperimentalMaterial3WindowSizeClassApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun HabitScreen(
+    state: HabitListState,
+    language: String,
+    dark: Boolean,
+    offline: Boolean,
+    platformLine: String,
+    osName: String,
+    engineName: String,
+    keyBytes: Int,
+    onLanguage: (String) -&gt; Unit,
+    onDark: (Boolean) -&gt; Unit,
+    onOffline: (Boolean) -&gt; Unit,
+    onRefresh: () -&gt; Unit,
+    onRetry: () -&gt; Unit,
+    onAdd: (String, String, Long?, Long, String) -&gt; Unit,
+    onCheckIn: (String) -&gt; Unit,
+    onUnlock: suspend () -&gt; Boolean,
+) {
+    val scope = rememberCoroutineScope()
+    var unlocked by remember { mutableStateOf(false) }
+    var pane by remember { mutableStateOf(Pane.List) }
+    var selected by remember { mutableStateOf&lt;Habit?&gt;(null) }
+    var name by remember { mutableStateOf(&quot;&quot;) }
+    var cadence by remember { mutableStateOf(&quot;daily&quot;) }
+    var pledgeText by remember { mutableStateOf(&quot;150&quot;) }
+    var currency by remember { mutableStateOf(&quot;USD&quot;) }
+    val direction = if (layoutDirectionFor(language) == &quot;rtl&quot;) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    val colors = if (isHighContrastEnabled()) {
+        base.copy(
+            primary = if (dark) Color.White else Color.Black,
+            onPrimary = if (dark) Color.Black else Color.White,
+        )
+    } else {
+        base
+    }
+    MaterialTheme(colorScheme = colors) {
+        CompositionLocalProvider(LocalLayoutDirection provides direction) {
+            if (!unlocked) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(stringResource(Res.string.app_title), style = MaterialTheme.typography.headlineMedium)
+                    Button(
+                        onClick = { scope.launch { unlocked = onUnlock() } },
+                        modifier = Modifier.padding(top = 16.dp).semantics {
+                            contentDescription = &quot;unlock&quot;
+                        },
+                    ) {
+                        Text(stringResource(Res.string.unlock))
+                    }
+                }
+            } else BoxWithConstraints(Modifier.fillMaxSize()) {
+                val windowSize = WindowSizeClass.calculateFromSize(DpSize(maxWidth, maxHeight))
+                val wide = windowSize.widthSizeClass != WindowWidthSizeClass.Compact
+                currentWindowAdaptiveInfoV2()
+                Scaffold(
+                    bottomBar = {
+                        NavigationBar {
+                            NavigationBarItem(
+                                selected = pane == Pane.List || pane == Pane.Detail,
+                                onClick = { pane = Pane.List },
+                                icon = { Text(&quot;•&quot;) },
+                                label = { Text(stringResource(Res.string.app_title)) },
+                            )
+                            NavigationBarItem(
+                                selected = pane == Pane.Add,
+                                onClick = { pane = Pane.Add },
+                                icon = { Text(&quot;+&quot;) },
+                                label = { Text(stringResource(Res.string.add_habit)) },
+                            )
+                            NavigationBarItem(
+                                selected = pane == Pane.Settings,
+                                onClick = { pane = Pane.Settings },
+                                icon = { Text(&quot;*&quot;) },
+                                label = { Text(stringResource(Res.string.settings)) },
+                            )
+                        }
+                    },
+                ) { padding -&gt;
+                    Row(Modifier.fillMaxSize().padding(padding)) {
+                        val showList = wide || pane == Pane.List || pane == Pane.Detail
+                        if (showList &amp;&amp; (wide || pane != Pane.Add &amp;&amp; pane != Pane.Settings)) {
+                            HabitList(
+                                state = state,
+                                onRetry = onRetry,
+                                onOpen = { habit -&gt;
+                                    selected = habit
+                                    pane = Pane.Detail
+                                },
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                        val detail = wide || pane == Pane.Add || pane == Pane.Settings || pane == Pane.Detail
+                        if (detail &amp;&amp; (wide || pane != Pane.List)) {
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                when {
+                                    pane == Pane.Settings -&gt; SettingsPane(
+                                        language, dark, offline, platformLine, osName, engineName, keyBytes,
+                                        onLanguage, onDark, onOffline, onRefresh,
+                                    )
+                                    pane == Pane.Add || (wide &amp;&amp; pane != Pane.Detail) -&gt; AddPane(
+                                        name, cadence, pledgeText, currency, language,
+                                        onName = {
+                                            name = it
+                                            EditSession.unsaved = it.isNotBlank()
+                                        },
+                                        onCadence = { cadence = it },
+                                        onPledge = { pledgeText = it.filter { ch -&gt; ch == &#x27;-&#x27; || ch.isDigit() } },
+                                        onCurrency = { currency = it },
+                                        onSave = {
+                                            val pledge = pledgeText.toLongOrNull() ?: 0L
+                                            onAdd(name, cadence, 0L, pledge, currency)
+                                            name = &quot;&quot;
+                                            EditSession.unsaved = false
+                                            pane = Pane.List
+                                        },
+                                    )
+                                    else -&gt; DetailPane(
+                                        habit = selected,
+                                        language = language,
+                                        onBack = { pane = Pane.List },
+                                        onCheckIn = { habit -&gt; onCheckIn(habit.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HabitList(
+    state: HabitListState,
+    onRetry: () -&gt; Unit,
+    onOpen: (Habit) -&gt; Unit,
+    modifier: Modifier,
+) {
+    val listState = rememberLazyListState()
+    Box(modifier) {
+        when (state) {
+            HabitListState.Loading -&gt; Text(
+                stringResource(Res.string.loading),
+                modifier = Modifier.padding(16.dp),
+            )
+            HabitListState.Empty -&gt; Text(
+                stringResource(Res.string.empty_habits),
+                modifier = Modifier.padding(16.dp),
+            )
+            is HabitListState.Error -&gt; Column(Modifier.padding(16.dp)) {
+                Text(stringResource(Res.string.offline_error))
+                Text(state.message)
+                Button(onClick = onRetry) { Text(stringResource(Res.string.retry)) }
+            }
+            is HabitListState.Content -&gt; LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                items(state.habits, key = { it.id }) { habit -&gt;
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { onOpen(habit) }
+                            .padding(16.dp)
+                            .semantics { contentDescription = habit.name },
+                    ) {
+                        Text(habit.name, style = MaterialTheme.typography.titleMedium)
+                        Text(&quot;${habit.cadence} · ${habit.currencyCode}&quot;)
+                    }
+                }
+            }
+        }
+        DesktopListScrollbar(listState, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AddPane(
+    name: String,
+    cadence: String,
+    pledgeText: String,
+    currency: String,
+    language: String,
+    onName: (String) -&gt; Unit,
+    onCadence: (String) -&gt; Unit,
+    onPledge: (String) -&gt; Unit,
+    onCurrency: (String) -&gt; Unit,
+    onSave: () -&gt; Unit,
+) {
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(Res.string.add_habit), style = MaterialTheme.typography.headlineSmall)
+            OutlinedTextField(
+                value = name,
+                onValueChange = onName,
+                label = { Text(stringResource(Res.string.name_label)) },
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+            )
+            Text(stringResource(Res.string.cadence))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(&quot;daily&quot; to Res.string.daily, &quot;weekly&quot; to Res.string.weekly, &quot;weekdays&quot; to Res.string.weekdays)
+                    .forEach { (value, label) -&gt;
+                        Button(onClick = { onCadence(value) }) { Text(stringResource(label)) }
+                    }
+            }
+            Text(cadence)
+            OutlinedTextField(
+                value = pledgeText,
+                onValueChange = onPledge,
+                label = { Text(stringResource(Res.string.pledge)) },
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                currencies.forEach { code -&gt;
+                    Button(onClick = { onCurrency(code) }) { Text(code) }
+                }
+            }
+            FeeCard(pledgeText, currency, language)
+            Button(onClick = onSave, enabled = name.isNotBlank()) { Text(stringResource(Res.string.save)) }
+        }
+        DesktopScrollScrollbar(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+    }
+}
+
+@Composable
+private fun FeeCard(pledgeText: String, currency: String, language: String) {
+    val minor = pledgeText.toLongOrNull() ?: 0L
+    val money = Money(minor)
+    val fee = FeeCalculator.fee(money)
+    val other = if (currency == &quot;EUR&quot;) &quot;USD&quot; else &quot;EUR&quot;
+    val converted = try {
+        formatMoney(
+            RateTable.convert(money, Currency(currency), Currency(other)).minorUnits,
+            other,
+            language,
+        )
+    } catch (_: IllegalArgumentException) {
+        stringResource(Res.string.no_rate)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .padding(12.dp),
+    ) {
+        Text(&quot;${stringResource(Res.string.fee)} ${formatMoney(fee.minorUnits, currency, language)}&quot;)
+        Text(&quot;${stringResource(Res.string.converted)} $converted&quot;)
+    }
+}
+
+@Composable
+private fun DetailPane(
+    habit: Habit?,
+    language: String,
+    onBack: () -&gt; Unit,
+    onCheckIn: (Habit) -&gt; Unit,
+) {
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.verticalScroll(scroll).padding(16.dp)) {
+            Button(onClick = onBack) { Text(stringResource(Res.string.back)) }
+            if (habit == null) {
+                Text(stringResource(Res.string.empty_habits))
+            } else {
+                Text(habit.name, style = MaterialTheme.typography.headlineSmall)
+                habit.reminderEpochMillis?.let { Text(formatReminder(it, language)) }
+                Text(formatMoney(habit.pledgeMinor, habit.currencyCode, language))
+                Button(onClick = { onCheckIn(habit) }) { Text(stringResource(Res.string.check_in)) }
+                Text(stringResource(Res.string.history))
+                CheckInHistory(habit.id)
+            }
+        }
+        DesktopScrollScrollbar(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+    }
+}
+
+@Composable
+private fun CheckInHistory(habitId: String) {
+    val rows = remember(habitId) { emptyList&lt;String&gt;() }
+    if (rows.isEmpty()) {
+        Text(&quot;—&quot;)
+    } else {
+        LazyColumn { items(rows) { Text(it) } }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsPane(
+    language: String,
+    dark: Boolean,
+    offline: Boolean,
+    platformLine: String,
+    osName: String,
+    engineName: String,
+    keyBytes: Int,
+    onLanguage: (String) -&gt; Unit,
+    onDark: (Boolean) -&gt; Unit,
+    onOffline: (Boolean) -&gt; Unit,
+    onRefresh: () -&gt; Unit,
+) {
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(Res.string.settings), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(Res.string.language))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(&quot;en&quot;, &quot;de&quot;, &quot;ar&quot;, &quot;zh&quot;, &quot;sr&quot;).forEach { tag -&gt;
+                    Button(onClick = { onLanguage(tag) }) { Text(tag) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = dark, onCheckedChange = onDark)
+                Text(stringResource(Res.string.theme))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = offline, onCheckedChange = onOffline)
+                Text(stringResource(Res.string.offline_switch))
+            }
+            Button(onClick = onRefresh) { Text(stringResource(Res.string.retry)) }
+            Text(&quot;${stringResource(Res.string.sample_reminder)} ${formatReminder(0L, language)}&quot;)
+            Text(&quot;${stringResource(Res.string.platform_label)} $platformLine&quot;)
+            Text(osName)
+            Text(engineName)
+            Text(&quot;key bytes: $keyBytes&quot;)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Image(
+                    painter = painterResource(Res.drawable.logo),
+                    contentDescription = stringResource(Res.string.app_title),
+                )
+            }
+        }
+        DesktopScrollScrollbar(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+    }
+}
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/ui/HabitStateHolder.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/ui/HabitStateHolder.kt"><code>package com.example.habittracker.ui
+
+import com.example.habittracker.data.HabitRepository
+import com.example.habittracker.data.OfflineException
+import com.example.habittracker.model.Habit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+sealed interface HabitListState {
+    data object Loading : HabitListState
+    data object Empty : HabitListState
+    data class Content(val habits: List&lt;Habit&gt;) : HabitListState
+    data class Error(val message: String) : HabitListState
+}
+
+class HabitStateHolder(
+    private val repository: HabitRepository,
+    private val scope: CoroutineScope,
+) {
+    private val _state = MutableStateFlow&lt;HabitListState&gt;(HabitListState.Loading)
+    val state: StateFlow&lt;HabitListState&gt; = _state.asStateFlow()
+    private var loadJob: Job? = null
+
+    fun refresh() {
+        loadJob?.cancel()
+        loadJob = scope.launch {
+            _state.value = HabitListState.Loading
+            try {
+                repository.refresh()
+                repository.observe().collect { habits -&gt;
+                    _state.value = if (habits.isEmpty()) HabitListState.Empty else HabitListState.Content(habits)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                _state.value = HabitListState.Error(error.message ?: &quot;offline&quot;)
+            }
+        }
+    }
+
+    fun retry() {
+        scope.launch {
+            repository.retry()
+            refresh()
+        }
+    }
+
+    fun add(name: String, cadence: String, reminderEpochMillis: Long?, pledgeMinor: Long, currencyCode: String) {
+        scope.launch {
+            try {
+                repository.add(name, cadence, reminderEpochMillis, pledgeMinor, currencyCode)
+            } catch (error: OfflineException) {
+                if (_state.value is HabitListState.Loading) {
+                    _state.value = HabitListState.Error(error.message ?: &quot;offline&quot;)
+                }
+            }
+        }
+    }
+
+    fun checkIn(habitId: String) {
+        scope.launch { repository.checkIn(habitId) }
+    }
+
+    fun setOffline(offline: Boolean) {
+        repository.setOffline(offline)
+    }
+
+    fun dispose() {
+        loadJob?.cancel()
+    }
+}
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/ui/HabitViewModel.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/ui/HabitViewModel.kt"><code>package com.example.habittracker.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.habittracker.data.HabitRepository
+
+class HabitViewModel(repository: HabitRepository) : ViewModel() {
+    private val holder = HabitStateHolder(repository, viewModelScope)
+    val state = holder.state
+
+    init {
+        holder.refresh()
+    }
+
+    fun refresh() = holder.refresh()
+    fun retry() = holder.retry()
+    fun add(name: String, cadence: String, reminderEpochMillis: Long?, pledgeMinor: Long, currencyCode: String) =
+        holder.add(name, cadence, reminderEpochMillis, pledgeMinor, currencyCode)
+    fun checkIn(habitId: String) = holder.checkIn(habitId)
+    fun setOffline(offline: Boolean) = holder.setOffline(offline)
+}
+</code></pre></details><details><summary><code>shared/src/commonMain/kotlin/com/example/habittracker/App.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/kotlin/com/example/habittracker/App.kt"><code>package com.example.habittracker
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.habittracker.data.HabitSdk
+import com.example.habittracker.ui.HabitListState
+import com.example.habittracker.ui.HabitScreen
+import com.example.habittracker.ui.HabitViewModel
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.mp.KoinPlatform
+
+@Composable
+@Preview
+fun App() {
+    if (KoinPlatform.getKoinOrNull() == null) {
+        PreviewApp()
+        return
+    }
+    val viewModel = koinViewModel&lt;HabitViewModel&gt;()
+    val sdk = remember { KoinPlatform.getKoin().get&lt;HabitSdk&gt;() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -&gt;
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.refresh()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    var language by remember { mutableStateOf(&quot;en&quot;) }
+    var dark by remember { mutableStateOf(false) }
+    val keyBytes = remember { sdk.keyStore.getOrCreateKey().size }
+    val state by viewModel.state.collectAsState()
+    CompositionLocalProvider(LocalAppLocale provides language) {
+        HabitScreen(
+            state = state,
+            language = language,
+            dark = dark,
+            offline = sdk.repository.isOffline(),
+            platformLine = platformName(),
+            osName = platformInfo().osName,
+            engineName = sdk.engineName,
+            keyBytes = keyBytes,
+            onLanguage = { language = it },
+            onDark = { dark = it },
+            onOffline = viewModel::setOffline,
+            onRefresh = viewModel::refresh,
+            onRetry = viewModel::retry,
+            onAdd = viewModel::add,
+            onCheckIn = viewModel::checkIn,
+            onUnlock = { sdk.biometrics.authenticate(&quot;Unlock habits&quot;) },
+        )
+    }
+}
+
+@Composable
+private fun PreviewApp() {
+    HabitScreen(
+        state = HabitListState.Empty,
+        language = &quot;en&quot;,
+        dark = false,
+        offline = false,
+        platformLine = platformName(),
+        osName = platformInfo().osName,
+        engineName = &quot;preview&quot;,
+        keyBytes = 0,
+        onLanguage = {},
+        onDark = {},
+        onOffline = {},
+        onRefresh = {},
+        onRetry = {},
+        onAdd = { _, _, _, _, _ -&gt; },
+        onCheckIn = {},
+        onUnlock = { true },
+    )
+}
+</code></pre></details><details><summary><code>shared/src/commonMain/composeResources/drawable-dark/logo.xml</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/composeResources/drawable-dark/logo.xml"><code>&lt;vector xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;
+    android:width=&quot;24dp&quot;
+    android:height=&quot;24dp&quot;
+    android:viewportWidth=&quot;24&quot;
+    android:viewportHeight=&quot;24&quot;&gt;
+    &lt;path android:fillColor=&quot;#FFCC80&quot; android:pathData=&quot;M4,4h16v16h-16z&quot; /&gt;
+    &lt;path android:fillColor=&quot;#1A1A1A&quot; android:pathData=&quot;M7,12l3,3l7,-7l1.4,1.4l-8.4,8.4l-4.4,-4.4z&quot; /&gt;
+&lt;/vector&gt;
+</code></pre></details><details><summary><code>shared/src/commonMain/composeResources/drawable/compose-multiplatform.xml</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/composeResources/drawable/compose-multiplatform.xml"><code>&lt;vector
+    xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;
+    xmlns:aapt=&quot;http://schemas.android.com/aapt&quot;
+    android:width=&quot;450dp&quot;
+    android:height=&quot;450dp&quot;
+    android:viewportWidth=&quot;64&quot;
+    android:viewportHeight=&quot;64&quot;&gt;
+  &lt;path
+      android:pathData=&quot;M56.25,18V46L32,60 7.75,46V18L32,4Z&quot;
+      android:fillColor=&quot;#6075f2&quot;/&gt;
+  &lt;path
+      android:pathData=&quot;m41.5,26.5v11L32,43V60L56.25,46V18Z&quot;
+      android:fillColor=&quot;#6b57ff&quot;/&gt;
+  &lt;path
+      android:pathData=&quot;m32,43 l-9.5,-5.5v-11L7.75,18V46L32,60Z&quot;&gt;
+    &lt;aapt:attr name=&quot;android:fillColor&quot;&gt;
+      &lt;gradient
+          android:centerX=&quot;23.131&quot;
+          android:centerY=&quot;18.441&quot;
+          android:gradientRadius=&quot;42.132&quot;
+          android:type=&quot;radial&quot;&gt;
+        &lt;item android:offset=&quot;0&quot; android:color=&quot;#FF5383EC&quot;/&gt;
+        &lt;item android:offset=&quot;0.867&quot; android:color=&quot;#FF7F52FF&quot;/&gt;
+      &lt;/gradient&gt;
+    &lt;/aapt:attr&gt;
+  &lt;/path&gt;
+  &lt;path
+      android:pathData=&quot;M22.5,26.5 L32,21 41.5,26.5 56.25,18 32,4 7.75,18Z&quot;&gt;
+    &lt;aapt:attr name=&quot;android:fillColor&quot;&gt;
+      &lt;gradient
+          android:startX=&quot;44.172&quot;
+          android:startY=&quot;4.377&quot;
+          android:endX=&quot;17.973&quot;
+          android:endY=&quot;34.035&quot;
+          android:type=&quot;linear&quot;&gt;
+        &lt;item android:offset=&quot;0&quot; android:color=&quot;#FF33C3FF&quot;/&gt;
+        &lt;item android:offset=&quot;0.878&quot; android:color=&quot;#FF5383EC&quot;/&gt;
+      &lt;/gradient&gt;
+    &lt;/aapt:attr&gt;
+  &lt;/path&gt;
+  &lt;path
+      android:pathData=&quot;m32,21 l9.526,5.5v11L32,43 22.474,37.5v-11z&quot;
+      android:fillColor=&quot;#000000&quot;/&gt;
+&lt;/vector&gt;
+</code></pre></details><details><summary><code>shared/src/commonMain/composeResources/drawable/logo.xml</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/composeResources/drawable/logo.xml"><code>&lt;vector xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;
+    android:width=&quot;24dp&quot;
+    android:height=&quot;24dp&quot;
+    android:viewportWidth=&quot;24&quot;
+    android:viewportHeight=&quot;24&quot;&gt;
+    &lt;path android:fillColor=&quot;#1565C0&quot; android:pathData=&quot;M4,4h16v16h-16z&quot; /&gt;
+    &lt;path android:fillColor=&quot;#FFFFFF&quot; android:pathData=&quot;M7,12l3,3l7,-7l1.4,1.4l-8.4,8.4l-4.4,-4.4z&quot; /&gt;
+&lt;/vector&gt;
+</code></pre></details><details><summary><code>shared/src/commonMain/composeResources/files/habits.json</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/composeResources/files/habits.json"><code>[
+  {&quot;id&quot;:&quot;h1&quot;,&quot;name&quot;:&quot;Drink water&quot;,&quot;cadence&quot;:&quot;daily&quot;,&quot;reminderEpochMillis&quot;:1773450300000,&quot;pledgeMinor&quot;:150,&quot;currencyCode&quot;:&quot;USD&quot;,&quot;synced&quot;:true},
+  {&quot;id&quot;:&quot;h2&quot;,&quot;name&quot;:&quot;Walk&quot;,&quot;cadence&quot;:&quot;weekly&quot;,&quot;reminderEpochMillis&quot;:null,&quot;pledgeMinor&quot;:0,&quot;currencyCode&quot;:&quot;EUR&quot;,&quot;synced&quot;:true}
+]
+</code></pre></details><details><summary><code>shared/src/commonMain/composeResources/values-ar/strings.xml</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/composeResources/values-ar/strings.xml"><code>&lt;resources&gt;
+    &lt;string name=&quot;app_title&quot;&gt;العادات&lt;/string&gt;
+    &lt;string name=&quot;loading&quot;&gt;جار تحميل العادات&lt;/string&gt;
+    &lt;string name=&quot;empty_habits&quot;&gt;لا توجد عادات بعد&lt;/string&gt;
+    &lt;string name=&quot;offline_error&quot;&gt;الخدمة التجريبية غير متصلة&lt;/string&gt;
+    &lt;string name=&quot;retry&quot;&gt;إعادة المحاولة&lt;/string&gt;
+    &lt;string name=&quot;add_habit&quot;&gt;إضافة عادة&lt;/string&gt;
+    &lt;string name=&quot;save&quot;&gt;حفظ&lt;/string&gt;
+    &lt;string name=&quot;settings&quot;&gt;الإعدادات&lt;/string&gt;
+    &lt;string name=&quot;back&quot;&gt;رجوع&lt;/string&gt;
+    &lt;string name=&quot;name_label&quot;&gt;الاسم&lt;/string&gt;
+    &lt;string name=&quot;cadence&quot;&gt;التكرار&lt;/string&gt;
+    &lt;string name=&quot;pledge&quot;&gt;التعهد بالوحدات الصغيرة&lt;/string&gt;
+    &lt;string name=&quot;fee&quot;&gt;الرسوم&lt;/string&gt;
+    &lt;string name=&quot;converted&quot;&gt;بعد التحويل&lt;/string&gt;
+    &lt;string name=&quot;language&quot;&gt;اللغة&lt;/string&gt;
+    &lt;string name=&quot;theme&quot;&gt;السمة الداكنة&lt;/string&gt;
+    &lt;string name=&quot;offline_switch&quot;&gt;وضع عدم الاتصال&lt;/string&gt;
+    &lt;string name=&quot;platform_label&quot;&gt;المنصة&lt;/string&gt;
+    &lt;string name=&quot;unlock&quot;&gt;فتح&lt;/string&gt;
+    &lt;string name=&quot;check_in&quot;&gt;تسجيل&lt;/string&gt;
+    &lt;string name=&quot;history&quot;&gt;السجل&lt;/string&gt;
+    &lt;string name=&quot;daily&quot;&gt;يومي&lt;/string&gt;
+    &lt;string name=&quot;weekly&quot;&gt;أسبوعي&lt;/string&gt;
+    &lt;string name=&quot;weekdays&quot;&gt;أيام الأسبوع&lt;/string&gt;
+    &lt;string name=&quot;sample_reminder&quot;&gt;تذكير تجريبي&lt;/string&gt;
+    &lt;string name=&quot;no_rate&quot;&gt;لا يوجد سعر تجريبي لهذا الزوج&lt;/string&gt;
+&lt;/resources&gt;
+</code></pre></details><details><summary><code>shared/src/commonMain/composeResources/values-b+sr+Cyrl/strings.xml</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/composeResources/values-b+sr+Cyrl/strings.xml"><code>&lt;resources&gt;
+    &lt;string name=&quot;app_title&quot;&gt;Навике&lt;/string&gt;
+    &lt;string name=&quot;loading&quot;&gt;Учитавање навика&lt;/string&gt;
+    &lt;string name=&quot;empty_habits&quot;&gt;Још нема навика&lt;/string&gt;
+    &lt;string name=&quot;offline_error&quot;&gt;Лажни сервис је ван мреже&lt;/string&gt;
+    &lt;string name=&quot;retry&quot;&gt;Покушај поново&lt;/string&gt;
+    &lt;string name=&quot;add_habit&quot;&gt;Додај навику&lt;/string&gt;
+    &lt;string name=&quot;save&quot;&gt;Сачувај&lt;/string&gt;
+    &lt;string name=&quot;settings&quot;&gt;Подешавања&lt;/string&gt;
+    &lt;string name=&quot;back&quot;&gt;Назад&lt;/string&gt;
+    &lt;string name=&quot;name_label&quot;&gt;Име&lt;/string&gt;
+    &lt;string name=&quot;cadence&quot;&gt;Ритам&lt;/string&gt;
+    &lt;string name=&quot;pledge&quot;&gt;Залог у ситним јединицама&lt;/string&gt;
+    &lt;string name=&quot;fee&quot;&gt;Накнада&lt;/string&gt;
+    &lt;string name=&quot;converted&quot;&gt;Прерачунато&lt;/string&gt;
+    &lt;string name=&quot;language&quot;&gt;Језик&lt;/string&gt;
+    &lt;string name=&quot;theme&quot;&gt;Тамна тема&lt;/string&gt;
+    &lt;string name=&quot;offline_switch&quot;&gt;Лажно ван мреже&lt;/string&gt;
+    &lt;string name=&quot;platform_label&quot;&gt;Платформа&lt;/string&gt;
+    &lt;string name=&quot;unlock&quot;&gt;Откључај&lt;/string&gt;
+    &lt;string name=&quot;check_in&quot;&gt;Пријава&lt;/string&gt;
+    &lt;string name=&quot;history&quot;&gt;Историја&lt;/string&gt;
+    &lt;string name=&quot;daily&quot;&gt;дневно&lt;/string&gt;
+    &lt;string name=&quot;weekly&quot;&gt;недељно&lt;/string&gt;
+    &lt;string name=&quot;weekdays&quot;&gt;радним данима&lt;/string&gt;
+    &lt;string name=&quot;sample_reminder&quot;&gt;Пример подсетника&lt;/string&gt;
+    &lt;string name=&quot;no_rate&quot;&gt;Нема лажног курса за тај пар&lt;/string&gt;
+&lt;/resources&gt;
+</code></pre></details><details><summary><code>shared/src/commonMain/composeResources/values-b+zh+Hans/strings.xml</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/composeResources/values-b+zh+Hans/strings.xml"><code>&lt;resources&gt;
+    &lt;string name=&quot;app_title&quot;&gt;习惯&lt;/string&gt;
+    &lt;string name=&quot;loading&quot;&gt;正在加载习惯&lt;/string&gt;
+    &lt;string name=&quot;empty_habits&quot;&gt;还没有习惯&lt;/string&gt;
+    &lt;string name=&quot;offline_error&quot;&gt;模拟服务已离线&lt;/string&gt;
+    &lt;string name=&quot;retry&quot;&gt;重试&lt;/string&gt;
+    &lt;string name=&quot;add_habit&quot;&gt;添加习惯&lt;/string&gt;
+    &lt;string name=&quot;save&quot;&gt;保存&lt;/string&gt;
+    &lt;string name=&quot;settings&quot;&gt;设置&lt;/string&gt;
+    &lt;string name=&quot;back&quot;&gt;返回&lt;/string&gt;
+    &lt;string name=&quot;name_label&quot;&gt;名称&lt;/string&gt;
+    &lt;string name=&quot;cadence&quot;&gt;频率&lt;/string&gt;
+    &lt;string name=&quot;pledge&quot;&gt;承诺（最小单位）&lt;/string&gt;
+    &lt;string name=&quot;fee&quot;&gt;费用&lt;/string&gt;
+    &lt;string name=&quot;converted&quot;&gt;换算&lt;/string&gt;
+    &lt;string name=&quot;language&quot;&gt;语言&lt;/string&gt;
+    &lt;string name=&quot;theme&quot;&gt;深色主题&lt;/string&gt;
+    &lt;string name=&quot;offline_switch&quot;&gt;模拟离线&lt;/string&gt;
+    &lt;string name=&quot;platform_label&quot;&gt;平台&lt;/string&gt;
+    &lt;string name=&quot;unlock&quot;&gt;解锁&lt;/string&gt;
+    &lt;string name=&quot;check_in&quot;&gt;打卡&lt;/string&gt;
+    &lt;string name=&quot;history&quot;&gt;打卡记录&lt;/string&gt;
+    &lt;string name=&quot;daily&quot;&gt;每天&lt;/string&gt;
+    &lt;string name=&quot;weekly&quot;&gt;每周&lt;/string&gt;
+    &lt;string name=&quot;weekdays&quot;&gt;工作日&lt;/string&gt;
+    &lt;string name=&quot;sample_reminder&quot;&gt;示例提醒&lt;/string&gt;
+    &lt;string name=&quot;no_rate&quot;&gt;没有这个货币对的模拟汇率&lt;/string&gt;
+&lt;/resources&gt;
+</code></pre></details><details><summary><code>shared/src/commonMain/composeResources/values-de/strings.xml</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/composeResources/values-de/strings.xml"><code>&lt;resources&gt;
+    &lt;string name=&quot;app_title&quot;&gt;Gewohnheiten&lt;/string&gt;
+    &lt;string name=&quot;loading&quot;&gt;Gewohnheiten werden geladen&lt;/string&gt;
+    &lt;string name=&quot;empty_habits&quot;&gt;Noch keine Gewohnheiten&lt;/string&gt;
+    &lt;string name=&quot;offline_error&quot;&gt;Der Mock-Dienst ist offline&lt;/string&gt;
+    &lt;string name=&quot;retry&quot;&gt;Erneut versuchen&lt;/string&gt;
+    &lt;string name=&quot;add_habit&quot;&gt;Gewohnheit hinzufügen&lt;/string&gt;
+    &lt;string name=&quot;save&quot;&gt;Speichern&lt;/string&gt;
+    &lt;string name=&quot;settings&quot;&gt;Einstellungen&lt;/string&gt;
+    &lt;string name=&quot;back&quot;&gt;Zurück&lt;/string&gt;
+    &lt;string name=&quot;name_label&quot;&gt;Name&lt;/string&gt;
+    &lt;string name=&quot;cadence&quot;&gt;Rhythmus&lt;/string&gt;
+    &lt;string name=&quot;pledge&quot;&gt;Einsatz in Untereinheiten&lt;/string&gt;
+    &lt;string name=&quot;fee&quot;&gt;Gebühr&lt;/string&gt;
+    &lt;string name=&quot;converted&quot;&gt;Umgerechnet&lt;/string&gt;
+    &lt;string name=&quot;language&quot;&gt;Sprache&lt;/string&gt;
+    &lt;string name=&quot;theme&quot;&gt;Dunkles Thema&lt;/string&gt;
+    &lt;string name=&quot;offline_switch&quot;&gt;Mock offline&lt;/string&gt;
+    &lt;string name=&quot;platform_label&quot;&gt;Plattform&lt;/string&gt;
+    &lt;string name=&quot;unlock&quot;&gt;Entsperren&lt;/string&gt;
+    &lt;string name=&quot;check_in&quot;&gt;Erledigt&lt;/string&gt;
+    &lt;string name=&quot;history&quot;&gt;Verlauf&lt;/string&gt;
+    &lt;string name=&quot;daily&quot;&gt;täglich&lt;/string&gt;
+    &lt;string name=&quot;weekly&quot;&gt;wöchentlich&lt;/string&gt;
+    &lt;string name=&quot;weekdays&quot;&gt;wochentags&lt;/string&gt;
+    &lt;string name=&quot;sample_reminder&quot;&gt;Beispiel-Erinnerung&lt;/string&gt;
+    &lt;string name=&quot;no_rate&quot;&gt;Kein Mock-Kurs für dieses Paar&lt;/string&gt;
+&lt;/resources&gt;
+</code></pre></details><details><summary><code>shared/src/commonMain/composeResources/values/strings.xml</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonMain/composeResources/values/strings.xml"><code>&lt;resources&gt;
+    &lt;string name=&quot;app_title&quot;&gt;Habits&lt;/string&gt;
+    &lt;string name=&quot;loading&quot;&gt;Loading habits&lt;/string&gt;
+    &lt;string name=&quot;empty_habits&quot;&gt;No habits yet&lt;/string&gt;
+    &lt;string name=&quot;offline_error&quot;&gt;The mock service is offline&lt;/string&gt;
+    &lt;string name=&quot;retry&quot;&gt;Retry&lt;/string&gt;
+    &lt;string name=&quot;add_habit&quot;&gt;Add habit&lt;/string&gt;
+    &lt;string name=&quot;save&quot;&gt;Save&lt;/string&gt;
+    &lt;string name=&quot;settings&quot;&gt;Settings&lt;/string&gt;
+    &lt;string name=&quot;back&quot;&gt;Back&lt;/string&gt;
+    &lt;string name=&quot;name_label&quot;&gt;Name&lt;/string&gt;
+    &lt;string name=&quot;cadence&quot;&gt;Cadence&lt;/string&gt;
+    &lt;string name=&quot;pledge&quot;&gt;Pledge in minor units&lt;/string&gt;
+    &lt;string name=&quot;fee&quot;&gt;Fee&lt;/string&gt;
+    &lt;string name=&quot;converted&quot;&gt;Converted&lt;/string&gt;
+    &lt;string name=&quot;language&quot;&gt;Language&lt;/string&gt;
+    &lt;string name=&quot;theme&quot;&gt;Dark theme&lt;/string&gt;
+    &lt;string name=&quot;offline_switch&quot;&gt;Mock offline&lt;/string&gt;
+    &lt;string name=&quot;platform_label&quot;&gt;Platform&lt;/string&gt;
+    &lt;string name=&quot;unlock&quot;&gt;Unlock&lt;/string&gt;
+    &lt;string name=&quot;check_in&quot;&gt;Check in&lt;/string&gt;
+    &lt;string name=&quot;history&quot;&gt;Check-in history&lt;/string&gt;
+    &lt;string name=&quot;daily&quot;&gt;daily&lt;/string&gt;
+    &lt;string name=&quot;weekly&quot;&gt;weekly&lt;/string&gt;
+    &lt;string name=&quot;weekdays&quot;&gt;weekdays&lt;/string&gt;
+    &lt;string name=&quot;sample_reminder&quot;&gt;Sample reminder&lt;/string&gt;
+    &lt;string name=&quot;no_rate&quot;&gt;No mock rate for that pair&lt;/string&gt;
+&lt;/resources&gt;
+</code></pre></details><h3>Check</h3><pre><code>./gradlew :shared:compileKotlinJvm</code></pre>
+<h2 id="s8">Step 8. Add the entry points</h2><p>Each app starts Koin and calls the shared <code>App()</code>. iOS exposes it as a <code>UIViewController</code> hosted by SwiftUI. Keep <code>CADisableMinimumFrameDurationOnPhone</code> in <code>Info.plist</code>, and link <code>-lsqlite3</code> in the Xcode target.</p><details><summary><code>androidApp/proguard-rules.pro</code></summary><button type="button">Copy</button><pre data-file="androidApp/proguard-rules.pro"><code># Add project specific ProGuard rules here.
+# You can control the set of applied configuration files using the
+# proguardFiles setting in build.gradle.
+#
+# For more details, see
+#   http://developer.android.com/guide/developing/tools/proguard.html
+
+# If your project uses WebView with JS, uncomment the following
+# and specify the fully qualified class name to the JavaScript interface
+# class:
+#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
+#   public *;
+#}
+
+# Uncomment this to preserve the line number information for
+# debugging stack traces.
+#-keepattributes SourceFile,LineNumberTable
+
+# If you keep the line number information, uncomment this to
+# hide the original source file name.
+#-renamesourcefileattribute SourceFile</code></pre></details><details><summary><code>androidApp/src/main/AndroidManifest.xml</code></summary><button type="button">Copy</button><pre data-file="androidApp/src/main/AndroidManifest.xml"><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
+&lt;manifest xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;&gt;
+
+    &lt;uses-permission android:name=&quot;android.permission.USE_BIOMETRIC&quot; /&gt;
+
+    &lt;application
+        android:allowBackup=&quot;true&quot;
+        android:icon=&quot;@mipmap/ic_launcher&quot;
+        android:label=&quot;@string/app_name&quot;
+        android:roundIcon=&quot;@mipmap/ic_launcher_round&quot;
+        android:supportsRtl=&quot;true&quot;
+        android:theme=&quot;@android:style/Theme.Material.Light.NoActionBar&quot;&gt;
+        &lt;activity
+            android:exported=&quot;true&quot;
+            android:name=&quot;.MainActivity&quot;&gt;
+            &lt;intent-filter&gt;
+                &lt;action android:name=&quot;android.intent.action.MAIN&quot; /&gt;
+
+                &lt;category android:name=&quot;android.intent.category.LAUNCHER&quot; /&gt;
+            &lt;/intent-filter&gt;
+        &lt;/activity&gt;
+    &lt;/application&gt;
+
+&lt;/manifest&gt;
+</code></pre></details><details><summary><code>androidApp/src/main/kotlin/com/example/habittracker/MainActivity.kt</code></summary><button type="button">Copy</button><pre data-file="androidApp/src/main/kotlin/com/example/habittracker/MainActivity.kt"><code>package com.example.habittracker
+
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.fragment.app.FragmentActivity
+import com.example.habittracker.di.startAndroidKoin
+
+class MainActivity : FragmentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        startAndroidKoin(this)
+        setContent {
+            App()
+        }
+    }
+
+    override fun onDestroy() {
+        AndroidEntry.activity = null
+        super.onDestroy()
+    }
+}
+
+@Preview
+@Composable
+fun AppAndroidPreview() {
+    App()
+}
+</code></pre></details><details><summary><code>androidApp/src/main/res/drawable-v24/ic_launcher_foreground.xml</code></summary><button type="button">Copy</button><pre data-file="androidApp/src/main/res/drawable-v24/ic_launcher_foreground.xml"><code>&lt;vector xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;
+    xmlns:aapt=&quot;http://schemas.android.com/aapt&quot;
+    android:width=&quot;108dp&quot;
+    android:height=&quot;108dp&quot;
+    android:viewportWidth=&quot;108&quot;
+    android:viewportHeight=&quot;108&quot;&gt;
+    &lt;path android:pathData=&quot;M31,63.928c0,0 6.4,-11 12.1,-13.1c7.2,-2.6 26,-1.4 26,-1.4l38.1,38.1L107,108.928l-32,-1L31,63.928z&quot;&gt;
+        &lt;aapt:attr name=&quot;android:fillColor&quot;&gt;
+            &lt;gradient
+                android:endX=&quot;85.84757&quot;
+                android:endY=&quot;92.4963&quot;
+                android:startX=&quot;42.9492&quot;
+                android:startY=&quot;49.59793&quot;
+                android:type=&quot;linear&quot;&gt;
+                &lt;item
+                    android:color=&quot;#44000000&quot;
+                    android:offset=&quot;0.0&quot; /&gt;
+                &lt;item
+                    android:color=&quot;#00000000&quot;
+                    android:offset=&quot;1.0&quot; /&gt;
+            &lt;/gradient&gt;
+        &lt;/aapt:attr&gt;
+    &lt;/path&gt;
+    &lt;path
+        android:fillColor=&quot;#FFFFFF&quot;
+        android:fillType=&quot;nonZero&quot;
+        android:pathData=&quot;M65.3,45.828l3.8,-6.6c0.2,-0.4 0.1,-0.9 -0.3,-1.1c-0.4,-0.2 -0.9,-0.1 -1.1,0.3l-3.9,6.7c-6.3,-2.8 -13.4,-2.8 -19.7,0l-3.9,-6.7c-0.2,-0.4 -0.7,-0.5 -1.1,-0.3C38.8,38.328 38.7,38.828 38.9,39.228l3.8,6.6C36.2,49.428 31.7,56.028 31,63.928h46C76.3,56.028 71.8,49.428 65.3,45.828zM43.4,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2c-0.3,-0.7 -0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C45.3,56.528 44.5,57.328 43.4,57.328L43.4,57.328zM64.6,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2s-0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C66.5,56.528 65.6,57.328 64.6,57.328L64.6,57.328z&quot;
+        android:strokeWidth=&quot;1&quot;
+        android:strokeColor=&quot;#00000000&quot; /&gt;
+&lt;/vector&gt;
+</code></pre></details><details><summary><code>androidApp/src/main/res/drawable/ic_launcher_background.xml</code></summary><button type="button">Copy</button><pre data-file="androidApp/src/main/res/drawable/ic_launcher_background.xml"><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
+&lt;vector xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;
+    android:width=&quot;108dp&quot;
+    android:height=&quot;108dp&quot;
+    android:viewportWidth=&quot;108&quot;
+    android:viewportHeight=&quot;108&quot;&gt;
+    &lt;path
+        android:fillColor=&quot;#3DDC84&quot;
+        android:pathData=&quot;M0,0h108v108h-108z&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M9,0L9,108&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M19,0L19,108&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M29,0L29,108&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M39,0L39,108&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M49,0L49,108&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M59,0L59,108&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M69,0L69,108&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M79,0L79,108&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M89,0L89,108&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M99,0L99,108&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M0,9L108,9&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M0,19L108,19&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M0,29L108,29&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M0,39L108,39&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M0,49L108,49&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M0,59L108,59&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M0,69L108,69&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M0,79L108,79&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M0,89L108,89&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M0,99L108,99&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M19,29L89,29&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M19,39L89,39&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M19,49L89,49&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M19,59L89,59&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M19,69L89,69&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M19,79L89,79&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M29,19L29,89&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M39,19L39,89&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M49,19L49,89&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M59,19L59,89&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M69,19L69,89&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+    &lt;path
+        android:fillColor=&quot;#00000000&quot;
+        android:pathData=&quot;M79,19L79,89&quot;
+        android:strokeWidth=&quot;0.8&quot;
+        android:strokeColor=&quot;#33FFFFFF&quot; /&gt;
+&lt;/vector&gt;
+</code></pre></details><details><summary><code>androidApp/src/main/res/mipmap-anydpi-v26/ic_launcher.xml</code></summary><button type="button">Copy</button><pre data-file="androidApp/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
+&lt;adaptive-icon xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;&gt;
+    &lt;background android:drawable=&quot;@drawable/ic_launcher_background&quot; /&gt;
+    &lt;foreground android:drawable=&quot;@drawable/ic_launcher_foreground&quot; /&gt;
+&lt;/adaptive-icon&gt;
+</code></pre></details><details><summary><code>androidApp/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml</code></summary><button type="button">Copy</button><pre data-file="androidApp/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml"><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;
+&lt;adaptive-icon xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;&gt;
+    &lt;background android:drawable=&quot;@drawable/ic_launcher_background&quot; /&gt;
+    &lt;foreground android:drawable=&quot;@drawable/ic_launcher_foreground&quot; /&gt;
+&lt;/adaptive-icon&gt;
+</code></pre></details><details><summary><code>androidApp/src/main/res/values/strings.xml</code></summary><button type="button">Copy</button><pre data-file="androidApp/src/main/res/values/strings.xml"><code>&lt;resources&gt;
+    &lt;string name=&quot;app_name&quot;&gt;HabitTracker&lt;/string&gt;
+&lt;/resources&gt;
+</code></pre></details><details><summary><code>desktopApp/src/main/kotlin/com/example/habittracker/main.kt</code></summary><button type="button">Copy</button><pre data-file="desktopApp/src/main/kotlin/com/example/habittracker/main.kt"><code>package com.example.habittracker
+
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindow
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.example.habittracker.di.startDesktopKoin
+import com.example.habittracker.ui.EditSession
+import java.util.prefs.Preferences
+
+fun main() {
+    startDesktopKoin()
+    application {
+        val preferences = Preferences.userRoot().node(&quot;com.example.habittracker&quot;)
+        val width = preferences.getDouble(&quot;width&quot;, 960.0)
+        val height = preferences.getDouble(&quot;height&quot;, 720.0)
+        val savedX = preferences.getDouble(&quot;x&quot;, Double.NaN)
+        val savedY = preferences.getDouble(&quot;y&quot;, Double.NaN)
+        val state = rememberWindowState(
+            width = width.dp,
+            height = height.dp,
+            position = if (savedX.isNaN()) {
+                WindowPosition.PlatformDefault
+            } else {
+                WindowPosition(savedX.dp, savedY.dp)
+            },
+        )
+        var confirmClose by remember { mutableStateOf(false) }
+        fun saveAndExit() {
+            preferences.putDouble(&quot;width&quot;, state.size.width.value.toDouble())
+            preferences.putDouble(&quot;height&quot;, state.size.height.value.toDouble())
+            val position = state.position
+            if (position is WindowPosition.Absolute) {
+                preferences.putDouble(&quot;x&quot;, position.x.value.toDouble())
+                preferences.putDouble(&quot;y&quot;, position.y.value.toDouble())
+            }
+            exitApplication()
+        }
+        Window(
+            onCloseRequest = {
+                if (EditSession.unsaved) confirmClose = true else saveAndExit()
+            },
+            state = state,
+            title = &quot;Habit Tracker&quot;,
+        ) {
+            App()
+        }
+        if (confirmClose) {
+            DialogWindow(onCloseRequest = { confirmClose = false }, title = &quot;Discard unsaved habit?&quot;) {
+                Row {
+                    Button(onClick = { confirmClose = false }) { Text(&quot;Keep editing&quot;) }
+                    Button(onClick = {
+                        EditSession.unsaved = false
+                        saveAndExit()
+                    }) { Text(&quot;Discard&quot;) }
+                }
+            }
+        }
+    }
+}
+</code></pre></details><details><summary><code>webApp/src/webMain/kotlin/com/example/habittracker/main.kt</code></summary><button type="button">Copy</button><pre data-file="webApp/src/webMain/kotlin/com/example/habittracker/main.kt"><code>package com.example.habittracker
+
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.window.ComposeViewport
+import com.example.habittracker.di.startWebKoin
+
+@OptIn(ExperimentalComposeUiApi::class)
+fun main() {
+    startWebKoin()
+    ComposeViewport {
+        App()
+    }
+}
+</code></pre></details><details><summary><code>webApp/src/webMain/resources/index.html</code></summary><button type="button">Copy</button><pre data-file="webApp/src/webMain/resources/index.html"><code>&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+    &lt;meta charset=&quot;UTF-8&quot;&gt;
+    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0&quot;&gt;
+    &lt;title&gt;HabitTracker&lt;/title&gt;
+    &lt;link type=&quot;text/css&quot; rel=&quot;stylesheet&quot; href=&quot;styles.css&quot;&gt;
+&lt;/head&gt;
+&lt;body style=&quot;text-align: center; align-content: center&quot;&gt;
+    &lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; width=&quot;40&quot; height=&quot;40&quot; viewBox=&quot;0 0 50 50&quot; role=&quot;presentation&quot;&gt;
+        &lt;circle cx=&quot;25&quot; cy=&quot;25&quot; r=&quot;20&quot; stroke=&quot;#ccc&quot; stroke-width=&quot;4&quot; fill=&quot;none&quot;/&gt;
+        &lt;circle cx=&quot;25&quot; cy=&quot;25&quot; r=&quot;20&quot; stroke=&quot;#333&quot; stroke-width=&quot;4&quot; fill=&quot;none&quot; stroke-linecap=&quot;round&quot;
+                stroke-dasharray=&quot;90 125&quot;&gt;
+            &lt;animateTransform attributeName=&quot;transform&quot; type=&quot;rotate&quot; from=&quot;0 25 25&quot; to=&quot;360 25 25&quot; dur=&quot;1s&quot;
+                              repeatCount=&quot;indefinite&quot;/&gt;
+        &lt;/circle&gt;
+    &lt;/svg&gt;
+    &lt;script type=&quot;application/javascript&quot; src=&quot;webApp.js&quot;&gt;&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+</code></pre></details><details><summary><code>webApp/src/webMain/resources/styles.css</code></summary><button type="button">Copy</button><pre data-file="webApp/src/webMain/resources/styles.css"><code>html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+</code></pre></details><details><summary><code>shared/src/iosMain/kotlin/com/example/habittracker/MainViewController.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/iosMain/kotlin/com/example/habittracker/MainViewController.kt"><code>package com.example.habittracker
+
+import androidx.compose.ui.window.ComposeUIViewController
+
+fun MainViewController() = ComposeUIViewController { App() }
+</code></pre></details><details><summary><code>iosApp/Configuration/Config.xcconfig</code></summary><button type="button">Copy</button><pre data-file="iosApp/Configuration/Config.xcconfig"><code>TEAM_ID=
+
+PRODUCT_NAME=HabitTracker
+PRODUCT_BUNDLE_IDENTIFIER=com.example.habittracker.HabitTracker$(TEAM_ID)
+
+CURRENT_PROJECT_VERSION=1
+MARKETING_VERSION=1.0
+</code></pre></details><details><summary><code>iosApp/iosApp.xcodeproj/project.pbxproj</code></summary><button type="button">Copy</button><pre data-file="iosApp/iosApp.xcodeproj/project.pbxproj"><code>// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXFileReference section */
+		D0298B7B1CA454352A34D954 /* HabitTracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HabitTracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		833744250CA2D52572EDA863 /* Exceptions for &quot;iosApp&quot; folder in &quot;iosApp&quot; target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 9B232E17D88FEC19B034C1B3 /* iosApp */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		EC165ED67B0CAF24A0DB46A6 /* iosApp */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				833744250CA2D52572EDA863 /* Exceptions for &quot;iosApp&quot; folder in &quot;iosApp&quot; target */,
+			);
+			path = iosApp;
+			sourceTree = &quot;&lt;group&gt;&quot;;
+		};
+		568108AE7C81D2B84AD5AC99 /* Configuration */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Configuration;
+			sourceTree = &quot;&lt;group&gt;&quot;;
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		26C5E7816B7A79954DD15B3C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		48C59FBA5F09CFC24D201A73 = {
+			isa = PBXGroup;
+			children = (
+				568108AE7C81D2B84AD5AC99 /* Configuration */,
+				EC165ED67B0CAF24A0DB46A6 /* iosApp */,
+				3542C7DD1413F63F2E20823E /* Products */,
+			);
+			sourceTree = &quot;&lt;group&gt;&quot;;
+		};
+		3542C7DD1413F63F2E20823E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D0298B7B1CA454352A34D954 /* HabitTracker.app */,
+			);
+			name = Products;
+			sourceTree = &quot;&lt;group&gt;&quot;;
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		9B232E17D88FEC19B034C1B3 /* iosApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0AD3C43D8651513C4DB47B44 /* Build configuration list for PBXNativeTarget &quot;iosApp&quot; */;
+			buildPhases = (
+				AC3E2DE9FFD436B23494EC3F /* Compile Kotlin Framework */,
+				7C35478C132E638A9F01C887 /* Sources */,
+				26C5E7816B7A79954DD15B3C /* Frameworks */,
+				0D130A5DED54A322C303B3E0 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				EC165ED67B0CAF24A0DB46A6 /* iosApp */,
+			);
+			name = iosApp;
+			packageProductDependencies = (
+			);
+			productName = iosApp;
+			productReference = D0298B7B1CA454352A34D954 /* HabitTracker.app */;
+			productType = &quot;com.apple.product-type.application&quot;;
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		EF6F4C118A7D43C4F965F211 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1620;
+				LastUpgradeCheck = 1620;
+				TargetAttributes = {
+					9B232E17D88FEC19B034C1B3 = {
+						CreatedOnToolsVersion = 16.2;
+					};
+				};
+			};
+			buildConfigurationList = 1C4647556B0483C306DA0959 /* Build configuration list for PBXProject &quot;iosApp&quot; */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 48C59FBA5F09CFC24D201A73;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 3542C7DD1413F63F2E20823E /* Products */;
+			projectDirPath = &quot;&quot;;
+			projectRoot = &quot;&quot;;
+			targets = (
+				9B232E17D88FEC19B034C1B3 /* iosApp */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0D130A5DED54A322C303B3E0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		AC3E2DE9FFD436B23494EC3F /* Compile Kotlin Framework */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = &quot;Compile Kotlin Framework&quot;;
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = &quot;if [ \&quot;YES\&quot; = \&quot;$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\&quot; ]; then\n  echo \&quot;Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \\\&quot;YES\\\&quot;\&quot;\n  exit 0\nfi\ncd \&quot;$SRCROOT/..\&quot;\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n&quot;;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7C35478C132E638A9F01C887 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		DC10BA34A3EE54C87CAF94C7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 568108AE7C81D2B84AD5AC99 /* Configuration */;
+			baseConfigurationReferenceRelativePath = Config.xcconfig;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = &quot;gnu++20&quot;;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					&quot;DEBUG=1&quot;,
+					&quot;$(inherited)&quot;,
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = &quot;DEBUG $(inherited)&quot;;
+				SWIFT_OPTIMIZATION_LEVEL = &quot;-Onone&quot;;
+			};
+			name = Debug;
+		};
+		8F94E674D74D29D10B493E27 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 568108AE7C81D2B84AD5AC99 /* Configuration */;
+			baseConfigurationReferenceRelativePath = Config.xcconfig;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = &quot;gnu++20&quot;;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = &quot;dwarf-with-dsym&quot;;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		7EE4CD61E9C8630EEB260F28 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = &quot;Apple Development&quot;;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_ASSET_PATHS = &quot;\&quot;iosApp/Preview Content\&quot;&quot;;
+				DEVELOPMENT_TEAM = &quot;${TEAM_ID}&quot;;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = iosApp/Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = &quot;UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight&quot;;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = &quot;UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight&quot;;
+				LD_RUNPATH_SEARCH_PATHS = (
+					&quot;$(inherited)&quot;,
+					&quot;@executable_path/Frameworks&quot;,
+				);
+				OTHER_LDFLAGS = (
+					&quot;$(inherited)&quot;,
+					&quot;-lsqlite3&quot;,
+				);
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = &quot;1,2&quot;;
+			};
+			name = Debug;
+		};
+		E1C5472D49362AE8CD789490 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = &quot;Apple Development&quot;;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_ASSET_PATHS = &quot;\&quot;iosApp/Preview Content\&quot;&quot;;
+				DEVELOPMENT_TEAM = &quot;${TEAM_ID}&quot;;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = iosApp/Info.plist;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = &quot;UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight&quot;;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = &quot;UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight&quot;;
+				LD_RUNPATH_SEARCH_PATHS = (
+					&quot;$(inherited)&quot;,
+					&quot;@executable_path/Frameworks&quot;,
+				);
+				OTHER_LDFLAGS = (
+					&quot;$(inherited)&quot;,
+					&quot;-lsqlite3&quot;,
+				);
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = &quot;1,2&quot;;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1C4647556B0483C306DA0959 /* Build configuration list for PBXProject &quot;iosApp&quot; */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DC10BA34A3EE54C87CAF94C7 /* Debug */,
+				8F94E674D74D29D10B493E27 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0AD3C43D8651513C4DB47B44 /* Build configuration list for PBXNativeTarget &quot;iosApp&quot; */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7EE4CD61E9C8630EEB260F28 /* Debug */,
+				E1C5472D49362AE8CD789490 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = EF6F4C118A7D43C4F965F211 /* Project object */;
+}
+</code></pre></details><details><summary><code>iosApp/iosApp.xcodeproj/project.xcworkspace/contents.xcworkspacedata</code></summary><button type="button">Copy</button><pre data-file="iosApp/iosApp.xcodeproj/project.xcworkspace/contents.xcworkspacedata"><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;Workspace
+   version = &quot;1.0&quot;&gt;
+   &lt;FileRef
+      location = &quot;self:&quot;&gt;
+   &lt;/FileRef&gt;
+&lt;/Workspace&gt;
+</code></pre></details><details><summary><code>iosApp/iosApp/Assets.xcassets/AccentColor.colorset/Contents.json</code></summary><button type="button">Copy</button><pre data-file="iosApp/iosApp/Assets.xcassets/AccentColor.colorset/Contents.json"><code>{
+  &quot;colors&quot; : [
+    {
+      &quot;idiom&quot; : &quot;universal&quot;
+    }
+  ],
+  &quot;info&quot; : {
+    &quot;author&quot; : &quot;xcode&quot;,
+    &quot;version&quot; : 1
+  }
+}
+</code></pre></details><details><summary><code>iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/Contents.json</code></summary><button type="button">Copy</button><pre data-file="iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/Contents.json"><code>{
+  &quot;images&quot; : [
+    {
+      &quot;filename&quot; : &quot;app-icon-1024.png&quot;,
+      &quot;idiom&quot; : &quot;universal&quot;,
+      &quot;platform&quot; : &quot;ios&quot;,
+      &quot;size&quot; : &quot;1024x1024&quot;
+    },
+    {
+      &quot;appearances&quot; : [
+        {
+          &quot;appearance&quot; : &quot;luminosity&quot;,
+          &quot;value&quot; : &quot;dark&quot;
+        }
+      ],
+      &quot;idiom&quot; : &quot;universal&quot;,
+      &quot;platform&quot; : &quot;ios&quot;,
+      &quot;size&quot; : &quot;1024x1024&quot;
+    },
+    {
+      &quot;appearances&quot; : [
+        {
+          &quot;appearance&quot; : &quot;luminosity&quot;,
+          &quot;value&quot; : &quot;tinted&quot;
+        }
+      ],
+      &quot;idiom&quot; : &quot;universal&quot;,
+      &quot;platform&quot; : &quot;ios&quot;,
+      &quot;size&quot; : &quot;1024x1024&quot;
+    }
+  ],
+  &quot;info&quot; : {
+    &quot;author&quot; : &quot;xcode&quot;,
+    &quot;version&quot; : 1
+  }
+}
+</code></pre></details><details><summary><code>iosApp/iosApp/Assets.xcassets/Contents.json</code></summary><button type="button">Copy</button><pre data-file="iosApp/iosApp/Assets.xcassets/Contents.json"><code>{
+  &quot;info&quot; : {
+    &quot;author&quot; : &quot;xcode&quot;,
+    &quot;version&quot; : 1
+  }
+}
+</code></pre></details><details><summary><code>iosApp/iosApp/ContentView.swift</code></summary><button type="button">Copy</button><pre data-file="iosApp/iosApp/ContentView.swift"><code>import UIKit
+import SwiftUI
+import Shared
+
+struct ComposeView: UIViewControllerRepresentable {
+    func makeUIViewController(context: Self.Context) -&gt; UIViewController {
+        MainViewControllerKt.MainViewController()
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Self.Context) {}
+}
+
+struct ContentView: View {
+    var body: some View {
+        ComposeView()
+            .ignoresSafeArea()
+    }
+}
+</code></pre></details><details><summary><code>iosApp/iosApp/Info.plist</code></summary><button type="button">Copy</button><pre data-file="iosApp/iosApp/Info.plist"><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
+&lt;!DOCTYPE plist PUBLIC &quot;-//Apple//DTD PLIST 1.0//EN&quot; &quot;http://www.apple.com/DTDs/PropertyList-1.0.dtd&quot;&gt;
+&lt;plist version=&quot;1.0&quot;&gt;
+&lt;dict&gt;
+	&lt;key&gt;CADisableMinimumFrameDurationOnPhone&lt;/key&gt;
+	&lt;true/&gt;
+&lt;/dict&gt;
+&lt;/plist&gt;
+</code></pre></details><details><summary><code>iosApp/iosApp/Preview Content/Preview Assets.xcassets/Contents.json</code></summary><button type="button">Copy</button><pre data-file="iosApp/iosApp/Preview Content/Preview Assets.xcassets/Contents.json"><code>{
+  &quot;info&quot; : {
+    &quot;author&quot; : &quot;xcode&quot;,
+    &quot;version&quot; : 1
+  }
+}
+</code></pre></details><details><summary><code>iosApp/iosApp/iOSApp.swift</code></summary><button type="button">Copy</button><pre data-file="iosApp/iosApp/iOSApp.swift"><code>import SwiftUI
+import UIKit
+import Shared
+
+@main
+struct iOSApp: App {
+    init() {
+        IosKoinKt.startIosKoin()
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            HabitTabs()
+        }
+    }
+}
+
+struct HabitTabs: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -&gt; UITabBarController {
+        let tabs = UITabBarController()
+        let habits = UIHostingController(rootView: ContentView())
+        habits.tabBarItem = UITabBarItem(title: &quot;Habits&quot;, image: nil, tag: 0)
+        tabs.viewControllers = [habits]
+        return tabs
+    }
+
+    func updateUIViewController(_ uiViewController: UITabBarController, context: Context) {}
+}
+</code></pre></details><h3>Check</h3><ul><li>Desktop: <code>./gradlew :desktopApp:run</code></li><li>Android: <code>./gradlew :androidApp:installDebug</code>, then open the app</li><li>Web: <code>./gradlew :webApp:wasmJsBrowserDevelopmentRun</code>, then http://localhost:8080</li><li>iOS: open <code>iosApp/iosApp.xcodeproj</code> and press Run</li></ul><p>Each shows a lock screen. Tap <b>Unlock</b> to see "Drink water" and "Walk".</p>
+<h2 id="s9">Step 9. Test</h2><p>Common tests run on every target; each supplies its own test database driver. On iOS use <code>inMemoryDriver</code>: <code>NativeSqliteDriver(schema, ":memory:")</code> kept rows between runs and made a test fail from the second run on.</p><details><summary><code>shared/src/androidHostTest/kotlin/com/example/habittracker/SharedLogicAndroidHostTest.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/androidHostTest/kotlin/com/example/habittracker/SharedLogicAndroidHostTest.kt"><code>package com.example.habittracker
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class SharedLogicAndroidHostTest {
+
+    @Test
+    fun example() {
+        assertEquals(3, 1 + 2)
+    }
+}
+</code></pre></details><details><summary><code>shared/src/androidHostTest/kotlin/com/example/habittracker/TestDriver.android.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/androidHostTest/kotlin/com/example/habittracker/TestDriver.android.kt"><code>package com.example.habittracker
+
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.example.habittracker.db.HabitDatabase
+import java.util.Locale
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
+
+actual fun sqliteTestDriver(): SqlDriver? {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    HabitDatabase.Schema.create(driver)
+    return driver
+}
+
+class LocaleTestRule(private val locale: Locale) : TestRule {
+    override fun apply(base: Statement, description: Description): Statement = object : Statement() {
+        override fun evaluate() {
+            val previous = Locale.getDefault()
+            Locale.setDefault(locale)
+            try {
+                base.evaluate()
+            } finally {
+                Locale.setDefault(previous)
+            }
+        }
+    }
+}
+
+class LocaleAndroidHostTest {
+    @get:org.junit.Rule
+    val locale = LocaleTestRule(Locale.GERMANY)
+
+    @Test
+    fun germanLocaleIsVisible() {
+        assertEquals(&quot;de-DE&quot;, defaultLocaleTag())
+    }
+}
+</code></pre></details><details><summary><code>shared/src/commonTest/kotlin/com/example/habittracker/HabitTests.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonTest/kotlin/com/example/habittracker/HabitTests.kt"><code>package com.example.habittracker
+
+import app.cash.sqldelight.db.SqlDriver
+import com.example.habittracker.data.DefaultHabitRepository
+import com.example.habittracker.data.HabitApi
+import com.example.habittracker.data.HabitRepository
+import com.example.habittracker.data.MockNetwork
+import com.example.habittracker.data.SqlHabitCache
+import com.example.habittracker.data.createMockClient
+import com.example.habittracker.db.HabitDatabase
+import com.example.habittracker.model.CheckIn
+import com.example.habittracker.model.Habit
+import com.example.habittracker.ui.HabitListState
+import com.example.habittracker.ui.HabitStateHolder
+import com.example.habittracker.ui.formatMoney
+import com.example.habittracker.ui.formatReminder
+import com.example.habittracker.ui.layoutDirectionFor
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+
+expect fun sqliteTestDriver(): SqlDriver?
+
+class RepositoryTest {
+    @Test
+    fun writesLocallyBeforeTheMockSendAndRetries() = runTest {
+        val driver = sqliteTestDriver() ?: return@runTest
+        val database = HabitDatabase(driver)
+        val cache = SqlHabitCache(database, Dispatchers.Unconfined)
+        val network = MockNetwork()
+        val repository = DefaultHabitRepository(
+            cache = cache,
+            api = HabitApi(createMockClient(network, latencyMs = 0)),
+            network = network,
+            dispatcher = Dispatchers.Unconfined,
+            retryDelayMs = 0,
+            ids = { &quot;local-1&quot; },
+        )
+        network.offline = true
+        try {
+            repository.add(&quot;Read&quot;, &quot;daily&quot;, 0L, 100, &quot;USD&quot;)
+        } catch (_: Exception) {
+            // The row is already stored. The mock send is what failed.
+        }
+        val pending = cache.pending()
+        assertEquals(1, pending.size)
+        assertEquals(false, pending.single().synced)
+        assertEquals(&quot;Read&quot;, cache.observe().first().single().name)
+
+        network.offline = false
+        repository.retry()
+        assertTrue(cache.pending().isEmpty())
+        assertTrue(cache.observe().first().single().synced)
+        driver.close()
+    }
+
+    @Test
+    fun refreshStoresTheFixture() = runTest {
+        val driver = sqliteTestDriver() ?: return@runTest
+        val cache = SqlHabitCache(HabitDatabase(driver), Dispatchers.Unconfined)
+        val network = MockNetwork()
+        val repository = DefaultHabitRepository(
+            cache = cache,
+            api = HabitApi(createMockClient(network, latencyMs = 0)),
+            network = network,
+            dispatcher = Dispatchers.Unconfined,
+            retryDelayMs = 0,
+        )
+        repository.refresh()
+        assertTrue(cache.observe().first().size &gt;= 2)
+        driver.close()
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class StateHolderTest {
+    @Test
+    fun contentEmptyAndError() = runTest {
+        val fake = FakeRepository()
+        val holder = HabitStateHolder(fake, this)
+        fake.habits += Habit(&quot;1&quot;, &quot;Read&quot;, &quot;daily&quot;, null, 0, &quot;USD&quot;, synced = true)
+        holder.refresh()
+        advanceUntilIdle()
+        assertIs&lt;HabitListState.Content&gt;(holder.state.value)
+
+        fake.habits.clear()
+        holder.refresh()
+        advanceUntilIdle()
+        assertIs&lt;HabitListState.Empty&gt;(holder.state.value)
+
+        fake.fail = true
+        holder.refresh()
+        advanceUntilIdle()
+        assertIs&lt;HabitListState.Error&gt;(holder.state.value)
+        holder.dispose()
+    }
+}
+
+class FormatTest {
+    @Test
+    fun moneyAndReminderFollowTheLocale() {
+        assertEquals(&quot;$1.50&quot;, formatMoney(150, &quot;USD&quot;, &quot;en-US&quot;))
+        assertEquals(&quot;1,50 €&quot;, formatMoney(150, &quot;EUR&quot;, &quot;de-DE&quot;))
+        assertEquals(&quot;-$1.50&quot;, formatMoney(-150, &quot;USD&quot;, &quot;en-US&quot;))
+        assertEquals(&quot;01/01/1970, 12:00 AM&quot;, formatReminder(0, &quot;en-US&quot;))
+        assertEquals(&quot;01.01.1970, 00:00&quot;, formatReminder(0, &quot;de-DE&quot;))
+    }
+
+    @Test
+    fun arabicAndHebrewMirrorExceptTheLogo() {
+        assertEquals(&quot;rtl&quot;, layoutDirectionFor(&quot;ar&quot;))
+        assertEquals(&quot;rtl&quot;, layoutDirectionFor(&quot;he-IL&quot;))
+        assertEquals(&quot;ltr&quot;, layoutDirectionFor(&quot;en-US&quot;))
+        assertEquals(&quot;ltr&quot;, layoutDirectionFor(&quot;ar&quot;, forceLtr = true))
+    }
+
+    @Test
+    fun sha256OfAbc() {
+        assertEquals(
+            &quot;ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad&quot;,
+            signPayload(&quot;abc&quot;.encodeToByteArray()),
+        )
+        assertEquals(
+            &quot;ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad&quot;,
+            portableSha256(&quot;abc&quot;.encodeToByteArray()),
+        )
+    }
+}
+
+private class FakeRepository : HabitRepository {
+    val habits = mutableListOf&lt;Habit&gt;()
+    var fail = false
+    private val flow = MutableStateFlow&lt;List&lt;Habit&gt;&gt;(emptyList())
+
+    override fun observe() = flow
+    override fun observeCheckIns(habitId: String) = MutableStateFlow&lt;List&lt;CheckIn&gt;&gt;(emptyList())
+    override suspend fun refresh() {
+        if (fail) throw IllegalStateException(&quot;offline&quot;)
+        flow.value = habits.toList()
+    }
+    override suspend fun add(name: String, cadence: String, reminderEpochMillis: Long?, pledgeMinor: Long, currencyCode: String) = Unit
+    override suspend fun checkIn(habitId: String) = Unit
+    override suspend fun retry() = Unit
+    override fun setOffline(offline: Boolean) = Unit
+    override fun isOffline() = false
+}
+</code></pre></details><details><summary><code>shared/src/commonTest/kotlin/com/example/habittracker/SharedCommonTest.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/commonTest/kotlin/com/example/habittracker/SharedCommonTest.kt"><code>package com.example.habittracker
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class SharedCommonTest {
+
+    @Test
+    fun example() {
+        assertEquals(3, 1 + 2)
+    }
+}
+</code></pre></details><details><summary><code>shared/src/iosTest/kotlin/com/example/habittracker/SharedLogicIOSTest.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/iosTest/kotlin/com/example/habittracker/SharedLogicIOSTest.kt"><code>package com.example.habittracker
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class SharedLogicIOSTest {
+
+    @Test
+    fun example() {
+        assertEquals(3, 1 + 2)
+    }
+}
+</code></pre></details><details><summary><code>shared/src/iosTest/kotlin/com/example/habittracker/TestDriver.ios.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/iosTest/kotlin/com/example/habittracker/TestDriver.ios.kt"><code>package com.example.habittracker
+
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.driver.native.inMemoryDriver
+import com.example.habittracker.db.HabitDatabase
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+actual fun sqliteTestDriver(): SqlDriver? = inMemoryDriver(HabitDatabase.Schema)
+
+class LocaleIosTest {
+    @Test
+    fun launchArgumentLocale() {
+        localeTagForTests = &quot;de-DE&quot;
+        try {
+            assertEquals(&quot;de-DE&quot;, defaultLocaleTag())
+        } finally {
+            localeTagForTests = null
+        }
+    }
+}
+</code></pre></details><details><summary><code>shared/src/jvmTest/kotlin/com/example/habittracker/DesktopKoinTest.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jvmTest/kotlin/com/example/habittracker/DesktopKoinTest.kt"><code>package com.example.habittracker
+
+import com.example.habittracker.data.HabitRepository
+import com.example.habittracker.di.startDesktopKoin
+import java.nio.file.Files
+import kotlin.test.Test
+import org.koin.core.context.stopKoin
+import org.koin.mp.KoinPlatform
+
+class DesktopKoinTest {
+    @Test
+    fun realGraphResolves() {
+        val home = System.getProperty(&quot;user.home&quot;)
+        System.setProperty(&quot;user.home&quot;, Files.createTempDirectory(&quot;habits&quot;).toString())
+        try {
+            startDesktopKoin()
+            KoinPlatform.getKoin().get&lt;HabitRepository&gt;()
+        } finally {
+            stopKoin()
+            System.setProperty(&quot;user.home&quot;, home)
+        }
+    }
+}
+</code></pre></details><details><summary><code>shared/src/jvmTest/kotlin/com/example/habittracker/SharedLogicDesktopTest.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jvmTest/kotlin/com/example/habittracker/SharedLogicDesktopTest.kt"><code>package com.example.habittracker
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class SharedLogicDesktopTest {
+
+    @Test
+    fun example() {
+        assertEquals(3, 1 + 2)
+    }
+}
+</code></pre></details><details><summary><code>shared/src/jvmTest/kotlin/com/example/habittracker/TestDriver.jvm.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/jvmTest/kotlin/com/example/habittracker/TestDriver.jvm.kt"><code>package com.example.habittracker
+
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.example.habittracker.db.HabitDatabase
+import java.util.Locale
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+actual fun sqliteTestDriver(): SqlDriver? {
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    HabitDatabase.Schema.create(driver)
+    return driver
+}
+
+class LocaleJvmTest {
+    @Test
+    fun desktopLocaleDefault() {
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            assertEquals(&quot;de-DE&quot;, defaultLocaleTag())
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun germanAndArabicResourceFiles() {
+        val german = java.io.File(&quot;src/commonMain/composeResources/values-de/strings.xml&quot;).readText()
+        val arabic = java.io.File(&quot;src/commonMain/composeResources/values-ar/strings.xml&quot;).readText()
+        assertTrue(german.contains(&quot;Erneut versuchen&quot;))
+        assertTrue(arabic.contains(&quot;العادات&quot;))
+    }
+}
+</code></pre></details><details><summary><code>shared/src/webTest/kotlin/com/example/habittracker/SharedLogicWebTest.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/webTest/kotlin/com/example/habittracker/SharedLogicWebTest.kt"><code>package com.example.habittracker
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class SharedLogicWebTest {
+
+    @Test
+    fun example() {
+        assertEquals(3, 1 + 2)
+    }
+}
+</code></pre></details><details><summary><code>shared/src/webTest/kotlin/com/example/habittracker/TestDriver.web.kt</code></summary><button type="button">Copy</button><pre data-file="shared/src/webTest/kotlin/com/example/habittracker/TestDriver.web.kt"><code>package com.example.habittracker
+
+import app.cash.sqldelight.db.SqlDriver
+
+actual fun sqliteTestDriver(): SqlDriver? = null
+</code></pre></details><h3>Check</h3><pre><code>./gradlew :fees:allTests :shared:jvmTest :shared:testAndroidHostTest :shared:iosSimulatorArm64Test</code></pre>
+<h2>Known limits of this sample</h2>
+<ul><li>No real server, accounts or payments.</li><li>The database is not encrypted, and the desktop, web and iOS keys are fixed sample bytes.</li>
+<li>The unlock step succeeds automatically when no biometrics are available.</li><li>Check-in history is a placeholder: check-ins are saved but not listed.</li></ul>
+<script>document.querySelectorAll('details button').forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.nextElementSibling.textContent).then(()=>b.textContent='Copied'))</script>
+</body></html>

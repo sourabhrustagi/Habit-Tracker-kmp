@@ -1,5 +1,6 @@
 package com.example.habittracker.di
 
+import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import com.example.habittracker.IosBiometricGate
 import com.example.habittracker.IosSecureKeyStore
@@ -14,7 +15,7 @@ import org.koin.dsl.module
 
 private val iosModule = module {
     single<HttpClientEngine> { Darwin.create() }
-    single { NativeSqliteDriver(HabitDatabase.Schema, "habits.db") }
+    single<SqlDriver> { NativeSqliteDriver(HabitDatabase.Schema, "habits.db") }
     single { HabitDatabase(get()) }
     single<HabitCache> { SqlHabitCache(get()) }
     single<SecureKeyStore> { IosSecureKeyStore() }

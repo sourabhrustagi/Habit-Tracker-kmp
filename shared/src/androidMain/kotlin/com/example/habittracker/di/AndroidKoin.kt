@@ -2,6 +2,7 @@ package com.example.habittracker.di
 
 import android.content.Context
 import androidx.fragment.app.FragmentActivity
+import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.example.habittracker.AndroidBiometricGate
 import com.example.habittracker.AndroidEntry
@@ -19,7 +20,7 @@ import org.koin.dsl.module
 
 private val androidModule = module {
     single<HttpClientEngine> { OkHttp.create() }
-    single {
+    single<SqlDriver> {
         AndroidSqliteDriver(HabitDatabase.Schema, get<Context>(), "habits.db")
     }
     single { HabitDatabase(get()) }

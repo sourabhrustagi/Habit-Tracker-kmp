@@ -1,12 +1,12 @@
 package com.example.habittracker
 
 import app.cash.sqldelight.db.SqlDriver
-import app.cash.sqldelight.driver.native.NativeSqliteDriver
+import app.cash.sqldelight.driver.native.inMemoryDriver
 import com.example.habittracker.db.HabitDatabase
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-actual fun sqliteTestDriver(): SqlDriver? = NativeSqliteDriver(HabitDatabase.Schema, ":memory:")
+actual fun sqliteTestDriver(): SqlDriver? = inMemoryDriver(HabitDatabase.Schema)
 
 class LocaleIosTest {
     @Test
