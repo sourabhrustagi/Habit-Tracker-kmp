@@ -30,15 +30,21 @@ class HabitStateHolder(
         loadJob?.cancel()
         loadJob = scope.launch {
             _state.value = HabitListState.Loading
+            var failure: String? = null
             try {
                 repository.refresh()
-                repository.observe().collect { habits ->
-                    _state.value = if (habits.isEmpty()) HabitListState.Empty else HabitListState.Content(habits)
-                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
-                _state.value = HabitListState.Error(error.message ?: "offline")
+                failure = error.message ?: "offline"
+            }
+            // The database is the source of truth: an error shows only when there is nothing cached.
+            repository.observe().collect { habits ->
+                _state.value = when {
+                    habits.isNotEmpty() -> HabitListState.Content(habits)
+                    failure != null -> HabitListState.Error(failure)
+                    else -> HabitListState.Empty
+                }
             }
         }
     }

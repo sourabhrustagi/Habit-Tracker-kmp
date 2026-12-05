@@ -45,7 +45,7 @@ class DefaultHabitRepository(
 
     override suspend fun refresh() = withContext(dispatcher) {
         val remote = api.fetch()
-        cache.replaceAll(remote.map { it.copy(synced = true) })
+        cache.merge(remote.map { it.copy(synced = true) })
     }
 
     override suspend fun add(
@@ -64,8 +64,7 @@ class DefaultHabitRepository(
             currencyCode = currencyCode,
             synced = false,
         )
-        cache.insert(habit)
-        cache.enqueue(habit.id)
+        cache.insertPending(habit)
         deliver(habit)
     }
 

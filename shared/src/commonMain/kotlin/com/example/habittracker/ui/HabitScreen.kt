@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,7 +113,6 @@ fun HabitScreenPreview() {
         onLanguage = {},
         onDark = {},
         onOffline = {},
-        onRefresh = {},
         onRetry = {},
         onAdd = { _, _, _, _, _ -> },
         onCheckIn = {},
@@ -134,7 +134,6 @@ fun HabitScreen(
     onLanguage: (String) -> Unit,
     onDark: (Boolean) -> Unit,
     onOffline: (Boolean) -> Unit,
-    onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onAdd: (String, String, Long?, Long, String) -> Unit,
     onCheckIn: (String) -> Unit,
@@ -142,12 +141,12 @@ fun HabitScreen(
 ) {
     val scope = rememberCoroutineScope()
     var unlocked by remember { mutableStateOf(false) }
-    var pane by remember { mutableStateOf(Pane.List) }
-    var selected by remember { mutableStateOf<Habit?>(null) }
-    var name by remember { mutableStateOf("") }
-    var cadence by remember { mutableStateOf("daily") }
-    var pledgeText by remember { mutableStateOf("150") }
-    var currency by remember { mutableStateOf("USD") }
+    var pane by rememberSaveable { mutableStateOf(Pane.List) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var cadence by rememberSaveable { mutableStateOf("daily") }
+    var pledgeText by rememberSaveable { mutableStateOf("150") }
+    var currency by rememberSaveable { mutableStateOf("USD") }
     val direction = if (layoutDirectionFor(language) == "rtl") LayoutDirection.Rtl else LayoutDirection.Ltr
     val base = if (dark) darkColorScheme() else lightColorScheme()
     val colors = if (isHighContrastEnabled()) {
@@ -169,9 +168,7 @@ fun HabitScreen(
                     Text(stringResource(Res.string.app_title), style = MaterialTheme.typography.headlineMedium)
                     Button(
                         onClick = { scope.launch { unlocked = onUnlock() } },
-                        modifier = Modifier.padding(top = 16.dp).semantics {
-                            contentDescription = "unlock"
-                        },
+                        modifier = Modifier.padding(top = 16.dp),
                     ) {
                         Text(stringResource(Res.string.unlock))
                     }
@@ -211,7 +208,7 @@ fun HabitScreen(
                                 state = state,
                                 onRetry = onRetry,
                                 onOpen = { habit ->
-                                    selected = habit
+                                    selectedId = habit.id
                                     pane = Pane.Detail
                                 },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -223,7 +220,7 @@ fun HabitScreen(
                                 when {
                                     pane == Pane.Settings -> SettingsPane(
                                         language, dark, offline, platformLine, osName, engineName, keyBytes,
-                                        onLanguage, onDark, onOffline, onRefresh,
+                                        onLanguage, onDark, onOffline, onRetry,
                                     )
                                     pane == Pane.Add || (wide && pane != Pane.Detail) -> AddPane(
                                         name, cadence, pledgeText, currency, language,
@@ -243,7 +240,7 @@ fun HabitScreen(
                                         },
                                     )
                                     else -> DetailPane(
-                                        habit = selected,
+                                        habit = (state as? HabitListState.Content)?.habits?.find { it.id == selectedId },
                                         language = language,
                                         onBack = { pane = Pane.List },
                                         onCheckIn = { habit -> onCheckIn(habit.id) },
@@ -428,7 +425,7 @@ private fun SettingsPane(
     onLanguage: (String) -> Unit,
     onDark: (Boolean) -> Unit,
     onOffline: (Boolean) -> Unit,
-    onRefresh: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
@@ -448,7 +445,7 @@ private fun SettingsPane(
                 Checkbox(checked = offline, onCheckedChange = onOffline)
                 Text(stringResource(Res.string.offline_switch))
             }
-            Button(onClick = onRefresh) { Text(stringResource(Res.string.retry)) }
+            Button(onClick = onRetry) { Text(stringResource(Res.string.retry)) }
             Text("${stringResource(Res.string.sample_reminder)} ${formatReminder(0L, language)}")
             Text("${stringResource(Res.string.platform_label)} $platformLine")
             Text(osName)

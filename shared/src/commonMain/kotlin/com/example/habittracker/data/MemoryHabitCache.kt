@@ -19,8 +19,9 @@ class MemoryHabitCache : HabitCache {
     override fun observeCheckIns(habitId: String): Flow<List<CheckIn>> =
         checkIns.map { rows -> rows.filter { it.habitId == habitId } }
 
-    override fun replaceAll(habits: List<Habit>) {
-        this.habits.value = habits.sortedBy { it.name }
+    override fun merge(habits: List<Habit>) {
+        val unsent = pending().map { it.id }.toSet()
+        habits.filterNot { it.id in unsent }.forEach(::insert)
     }
 
     override fun insert(habit: Habit) {
@@ -42,9 +43,10 @@ class MemoryHabitCache : HabitCache {
 
     override fun outbox(): List<OutboxRow> = pendingSends.value
 
-    override fun enqueue(habitId: String) {
+    override fun insertPending(habit: Habit) {
+        insert(habit)
         pendingSends.update { current ->
-            current.filterNot { it.habitId == habitId } + OutboxRow(habitId, habitId, 0)
+            current.filterNot { it.habitId == habit.id } + OutboxRow(habit.id, habit.id, 0)
         }
     }
 

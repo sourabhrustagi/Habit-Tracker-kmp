@@ -1,17 +1,18 @@
 package com.example.habittracker
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.habittracker.data.HabitSdk
 import com.example.habittracker.ui.HabitListState
 import com.example.habittracker.ui.HabitScreen
@@ -36,10 +37,10 @@ fun App() {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    var language by remember { mutableStateOf("en") }
-    var dark by remember { mutableStateOf(false) }
+    var language by rememberSaveable { mutableStateOf("en") }
+    var dark by rememberSaveable { mutableStateOf(false) }
     val keyBytes = remember { sdk.keyStore.getOrCreateKey().size }
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalAppLocale provides language) {
         HabitScreen(
             state = state,
@@ -53,7 +54,6 @@ fun App() {
             onLanguage = { language = it },
             onDark = { dark = it },
             onOffline = viewModel::setOffline,
-            onRefresh = viewModel::refresh,
             onRetry = viewModel::retry,
             onAdd = viewModel::add,
             onCheckIn = viewModel::checkIn,
@@ -76,7 +76,6 @@ private fun PreviewApp() {
         onLanguage = {},
         onDark = {},
         onOffline = {},
-        onRefresh = {},
         onRetry = {},
         onAdd = { _, _, _, _, _ -> },
         onCheckIn = {},

@@ -25,7 +25,7 @@ private val androidModule = module {
     }
     single { HabitDatabase(get()) }
     single<HabitCache> { SqlHabitCache(get()) }
-    single<SecureKeyStore> { AndroidSecureKeyStore() }
+    single<SecureKeyStore> { AndroidSecureKeyStore(get()) }
     single<BiometricGate> { AndroidBiometricGate() }
 }
 

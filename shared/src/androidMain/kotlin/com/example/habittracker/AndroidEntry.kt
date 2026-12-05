@@ -22,10 +22,9 @@ object AndroidEntry {
     var activity: FragmentActivity? = null
 }
 
-class AndroidSecureKeyStore : SecureKeyStore {
+class AndroidSecureKeyStore(private val context: android.content.Context) : SecureKeyStore {
     override fun getOrCreateKey(): ByteArray {
-        val activity = AndroidEntry.activity ?: return ByteArray(32) { 7 }
-        val prefs = activity.getSharedPreferences("habit.keys", android.content.Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("habit.keys", android.content.Context.MODE_PRIVATE)
         val secret = keystoreKey()
         val existing = prefs.getString("wrapped", null)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

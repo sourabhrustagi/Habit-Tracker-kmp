@@ -25,10 +25,11 @@ class SqlHabitCache(
             rows.map { ModelCheckIn(it.id, it.habitId, it.epochDay) }
         }
 
-    override fun replaceAll(habits: List<ModelHabit>) {
+    // ponytail: server-side deletes are not propagated; add tombstones when the API can delete.
+    override fun merge(habits: List<ModelHabit>) {
         database.transaction {
-            queries.deleteAllHabits()
-            habits.forEach { insert(it) }
+            val unsent = pending().map { it.id }.toSet()
+            habits.filterNot { it.id in unsent }.forEach { insert(it) }
         }
     }
 
@@ -58,8 +59,11 @@ class SqlHabitCache(
     override fun outbox(): List<OutboxRow> =
         queries.selectOutbox().executeAsList().map { OutboxRow(it.id, it.habitId, it.attempts) }
 
-    override fun enqueue(habitId: String) {
-        queries.insertOutbox(habitId, habitId, 0)
+    override fun insertPending(habit: ModelHabit) {
+        database.transaction {
+            insert(habit)
+            queries.insertOutbox(habit.id, habit.id, 0)
+        }
     }
 
     override fun dropOutbox(habitId: String) {

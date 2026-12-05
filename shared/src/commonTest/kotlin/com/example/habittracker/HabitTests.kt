@@ -79,6 +79,50 @@ class RepositoryTest {
     }
 }
 
+class RefreshKeepsLocalRowsTest {
+    @Test
+    fun aFailedOutboxWriteDoesNotLeaveAnUnsendableHabit() = runTest {
+        val driver = sqliteTestDriver() ?: return@runTest
+        val cache = SqlHabitCache(HabitDatabase(driver), Dispatchers.Unconfined)
+        val network = MockNetwork()
+        val repository = DefaultHabitRepository(
+            cache = cache,
+            api = HabitApi(createMockClient(network, latencyMs = 0)),
+            network = network,
+            dispatcher = Dispatchers.Unconfined,
+        )
+        // Stands in for the app dying between the two writes.
+        driver.execute(null, "CREATE TRIGGER stop BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT, 'stop'); END", 0)
+        runCatching { repository.add("Read", "daily", null, 0, "USD") }
+        assertTrue(cache.pending().isEmpty(), "habit saved without an outbox row")
+        driver.close()
+    }
+
+
+    @Test
+    fun addedHabitsSurviveRefresh() = runTest {
+        val driver = sqliteTestDriver() ?: return@runTest
+        val network = MockNetwork()
+        var next = 0
+        val repository = DefaultHabitRepository(
+            cache = SqlHabitCache(HabitDatabase(driver), Dispatchers.Unconfined),
+            api = HabitApi(createMockClient(network, latencyMs = 0)),
+            network = network,
+            dispatcher = Dispatchers.Unconfined,
+            retryDelayMs = 0,
+            ids = { "local-${next++}" },
+        )
+        repository.add("Sent", "daily", null, 0, "USD")
+        network.offline = true
+        runCatching { repository.add("Unsent", "daily", null, 0, "USD") }
+        network.offline = false
+        repository.refresh()
+        val names = repository.observe().first().map { it.name }
+        assertTrue("Sent" in names && "Unsent" in names, "lost a local habit: $names")
+        driver.close()
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class StateHolderTest {
     @Test
@@ -99,6 +143,20 @@ class StateHolderTest {
         holder.refresh()
         advanceUntilIdle()
         assertIs<HabitListState.Error>(holder.state.value)
+        holder.dispose()
+    }
+
+    @Test
+    fun failedRefreshStillShowsCachedHabits() = runTest {
+        val fake = FakeRepository()
+        val holder = HabitStateHolder(fake, this)
+        fake.habits += Habit("1", "Read", "daily", null, 0, "USD", synced = true)
+        holder.refresh()
+        advanceUntilIdle()
+        fake.fail = true
+        holder.refresh()
+        advanceUntilIdle()
+        assertIs<HabitListState.Content>(holder.state.value)
         holder.dispose()
     }
 }
